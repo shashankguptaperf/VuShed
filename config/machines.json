@@ -1,0 +1,60 @@
+[
+  {
+    "id": "vm-local-01",
+    "name": "Localhost / Demo VM",
+    "host": "localhost",
+    "port": 22,
+    "connection_type": "local",
+    "username": "",
+    "password": "",
+    "key_file": "",
+    "paths": [
+      "./demo-scripts"
+    ],
+    "description": "Local test scripts on this host"
+  },
+  {
+    "id": "vm-linux-lg01",
+    "name": "Linux Load Generator 01",
+    "host": "192.168.1.101",
+    "port": 22,
+    "connection_type": "ssh",
+    "username": "perfuser",
+    "password": "",
+    "key_file": "",
+    "paths": [
+      "/home/perfuser/LoadRunner/scripts",
+      "/opt/loadrunner/scripts"
+    ],
+    "description": "Primary Linux VuGen/mdrv execution host"
+  },
+  {
+    "id": "vm-linux-lg02",
+    "name": "Linux Load Generator 02",
+    "host": "192.168.1.102",
+    "port": 22,
+    "connection_type": "ssh",
+    "username": "perfuser",
+    "password": "",
+    "key_file": "",
+    "paths": [
+      "/home/perfuser/LoadRunner/scripts"
+    ],
+    "description": "Secondary Linux Load Generator"
+  },
+  {
+    "id": "vm-win-vugen01",
+    "name": "Windows VuGen Controller 01",
+    "host": "192.168.1.110",
+    "port": 22,
+    "connection_type": "ssh",
+    "username": "Administrator",
+    "password": "",
+    "key_file": "",
+    "paths": [
+      "C:/LoadRunner/Scripts",
+      "D:/PerformanceTests/Scripts"
+    ],
+    "description": "Windows Controller / VuGen Machine"
+  }
+]

@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VuShed - Multi-VM LoadRunner Script Cleanup & Redundant Files Manager</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .terminal-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .terminal-scroll::-webkit-scrollbar-track { background: #0f172a; }
+    .terminal-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans flex flex-col">
+
+  <!-- Top Navbar -->
+  <header class="border-b border-slate-800 bg-slate-950/80 backdrop-blur sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+        </div>
+        <div>
+          <h1 class="font-bold text-lg leading-tight tracking-tight flex items-center gap-2">
+            VuShed
+            <span class="text-xs px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">Multi-VM Edition</span>
+          </h1>
+          <p class="text-xs text-slate-400">Shed Redundant Files & Reclaim Space Across LoadRunner Virtual Machines</p>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+        <button onclick="switchTab('ops')" id="tabBtn-ops" class="px-3.5 py-1.5 rounded-lg text-sm font-medium transition bg-indigo-600 text-white shadow-sm">
+          Run Operations
+        </button>
+        <button onclick="switchTab('inventory')" id="tabBtn-inventory" class="px-3.5 py-1.5 rounded-lg text-sm font-medium transition text-slate-400 hover:text-white">
+          VM Inventory
+        </button>
+        <button onclick="switchTab('reports')" id="tabBtn-reports" class="px-3.5 py-1.5 rounded-lg text-sm font-medium transition text-slate-400 hover:text-white flex items-center gap-1.5">
+          Reports & History
+          <span id="reportsBadge" class="w-2 h-2 rounded-full bg-indigo-400 hidden"></span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+    <!-- ================= TAB 1: OPERATIONS (SCAN & CLEAN) ================= -->
+    <div id="tab-ops" class="space-y-6">
+      
+      <!-- Top Grid: Mode Selector & Execution Setup -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- Mode Selector Card -->
+        <div class="lg:col-span-1 bg-slate-950 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
+          <div>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+              Step 1: Choose Task Mode
+            </h2>
+            <p class="text-xs text-slate-400 mt-1">Select whether you want to audit files without touching them or execute cleanup.</p>
+
+            <div class="space-y-3 mt-5">
+              <!-- Mode 1: Redundant Files Check -->
+              <label class="relative flex p-4 rounded-xl border cursor-pointer transition select-none bg-slate-900/60 border-indigo-500/50 hover:bg-slate-900" id="modeCard-scan">
+                <input type="radio" name="operationMode" value="scan" checked onchange="updateModeSelection()" class="sr-only">
+                <div class="flex items-start gap-3">
+                  <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/></svg>
+                  </div>
+                  <div>
+                    <div class="font-semibold text-sm text-slate-200">Redundant Files Check</div>
+                    <div class="text-xs text-slate-400 mt-1">Safe audit scan across all selected VMs. Discovers result dirs, replay logs, driver logs, and compiled cache without deleting anything.</div>
+                  </div>
+                </div>
+              </label>
+
+              <!-- Mode 2: Clean Mode -->
+              <label class="relative flex p-4 rounded-xl border cursor-pointer transition select-none bg-slate-900/30 border-slate-800 hover:bg-slate-900" id="modeCard-clean">
+                <input type="radio" name="operationMode" value="clean" onchange="updateModeSelection()" class="sr-only">
+                <div class="flex items-start gap-3">
+                  <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                  </div>
+                  <div>
+                    <div class="font-semibold text-sm text-slate-200">Clean & Purge Mode</div>
+                    <div class="text-xs text-slate-400 mt-1">Safely removes redundant items, frees disk space, and keeps essential <code class="text-indigo-300">.usr, .prm, .dat, .c, .h</code> files protected.</div>
+                  </div>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Run Button -->
+          <div class="mt-6 pt-4 border-t border-slate-800">
+            <button id="runTaskBtn" onclick="executeSelectedTask()" class="w-full py-3 px-4 rounded-xl font-semibold text-sm text-white bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 transition disabled:opacity-50">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <span id="runBtnText">Run Redundant Files Check</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Target Machines Selection Card -->
+        <div class="lg:col-span-2 bg-slate-950 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+            <div>
+              <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                Step 2: Select Target Virtual Machines
+              </h2>
+              <p class="text-xs text-slate-400 mt-1">Select the test machines or load generators you want to scan/clean.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="selectAllMachines(true)" class="text-xs text-indigo-400 hover:text-indigo-300 font-medium">Select All</button>
+              <span class="text-slate-600">&bull;</span>
+              <button onclick="selectAllMachines(false)" class="text-xs text-slate-400 hover:text-slate-300 font-medium">Deselect All</button>
+            </div>
+          </div>
+
+          <!-- Machine Checkbox List -->
+          <div id="targetMachinesList" class="flex-1 space-y-2 mt-4 overflow-y-auto max-h-[340px] pr-1">
+            <div class="text-center py-8 text-slate-500 text-sm">Loading machines...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Execution Live Status & Terminal Log Box -->
+      <div id="executionPanel" class="hidden bg-slate-950 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <div id="statusSpinner" class="w-4 h-4 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+            <div>
+              <div class="text-sm font-bold text-slate-200 flex items-center gap-2">
+                Task Execution: <span id="taskModeLabel" class="text-indigo-400">Scan Mode</span>
+              </div>
+              <div class="text-xs text-slate-400">Current Target: <span id="taskCurrentMachine" class="text-slate-200 font-mono">Initializing...</span></div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div id="taskReportLinks" class="hidden flex items-center gap-2">
+              <a id="btnViewHtmlReport" href="#" target="_blank" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5 shadow-sm transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                Open HTML Report
+              </a>
+              <a id="btnViewRawLog" href="#" target="_blank" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+                View Log File
+              </a>
+            </div>
+            <span id="taskPercent" class="text-sm font-bold font-mono text-indigo-400">0%</span>
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-800">
+          <div id="taskProgressBar" class="bg-gradient-to-r from-indigo-500 to-violet-500 h-full w-0 transition-all duration-300"></div>
+        </div>
+
+        <!-- Live Terminal Stream -->
+        <div class="relative">
+          <div class="flex items-center justify-between text-xs text-slate-500 mb-1.5 font-mono">
+            <span>Live Process Log Output</span>
+            <button onclick="clearLogWindow()" class="hover:text-slate-300">Clear View</button>
+          </div>
+          <pre id="terminalLog" class="terminal-scroll bg-black/90 text-emerald-400 p-4 rounded-xl text-xs font-mono h-60 overflow-y-auto leading-relaxed border border-slate-800/80 shadow-inner">Waiting for execution stream...</pre>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ================= TAB 2: VM INVENTORY ================= -->
+    <div id="tab-inventory" class="hidden space-y-6">
+      
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-bold tracking-tight text-white">Virtual Machines Inventory</h2>
+          <p class="text-xs text-slate-400">Configure target load generators and test execution machines containing LoadRunner scripts.</p>
+        </div>
+        <button onclick="openAddMachineModal()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg shadow-indigo-600/20 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add Machine
+        </button>
+      </div>
+
+      <!-- Inventory Table Card -->
+      <div class="bg-slate-950 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 bg-slate-900/60 text-xs font-bold text-slate-400 uppercase tracking-wider">
+                <th class="py-3.5 px-4">Machine Name</th>
+                <th class="py-3.5 px-4">Host / IP</th>
+                <th class="py-3.5 px-4">Connection</th>
+                <th class="py-3.5 px-4">Script Search Paths</th>
+                <th class="py-3.5 px-4 text-center">Connectivity</th>
+                <th class="py-3.5 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="inventoryTableBody" class="divide-y divide-slate-800/80 text-sm">
+              <tr><td colspan="6" class="py-8 text-center text-slate-500">Loading machines...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ================= TAB 3: REPORTS & HISTORY ================= -->
+    <div id="tab-reports" class="hidden space-y-6">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-xl font-bold tracking-tight text-white">Execution Reports & Logs</h2>
+          <p class="text-xs text-slate-400">All tabular HTML reports and detailed execution logs generated from scan and clean runs.</p>
+        </div>
+        <button onclick="fetchReports()" class="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          Refresh List
+        </button>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 bg-slate-900/60 text-xs font-bold text-slate-400 uppercase tracking-wider">
+                <th class="py-3.5 px-4">Report File</th>
+                <th class="py-3.5 px-4">Mode</th>
+                <th class="py-3.5 px-4">Generated Date</th>
+                <th class="py-3.5 px-4">File Size</th>
+                <th class="py-3.5 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="reportsTableBody" class="divide-y divide-slate-800/80 text-sm">
+              <tr><td colspan="5" class="py-8 text-center text-slate-500">Loading reports...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Machine Add/Edit Modal -->
+  <div id="machineModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <h3 id="modalTitle" class="font-bold text-base text-white">Add Virtual Machine</h3>
+        <button onclick="closeMachineModal()" class="text-slate-400 hover:text-white">&times;</button>
+      </div>
+
+      <form id="machineForm" onsubmit="saveMachineForm(event)" class="space-y-4 text-sm">
+        <input type="hidden" id="vmId">
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Machine Label / Name *</label>
+          <input type="text" id="vmName" required placeholder="e.g. Linux Load Generator 01" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div class="col-span-2">
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Host / IP Address *</label>
+            <input type="text" id="vmHost" required placeholder="192.168.1.101 or localhost" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Port</label>
+            <input type="number" id="vmPort" value="22" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Connection Type</label>
+          <select id="vmConnType" onchange="toggleAuthFields()" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500">
+            <option value="ssh">SSH (Linux / Windows with OpenSSH)</option>
+            <option value="local">Local Filesystem / Mapped Network Share</option>
+          </select>
+        </div>
+
+        <div id="authFields" class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">SSH Username</label>
+            <input type="text" id="vmUsername" placeholder="e.g. perfuser" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">SSH Password</label>
+            <input type="password" id="vmPassword" placeholder="Optional if using key" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Private Key Path (Optional)</label>
+          <input type="text" id="vmKeyFile" placeholder="e.g. C:/Users/name/.ssh/id_rsa" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Script Search Roots (one per line) *</label>
+          <textarea id="vmPaths" rows="3" required placeholder="/home/perfuser/LoadRunner/scripts&#10;/opt/scripts" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 font-mono text-xs focus:outline-none focus:border-indigo-500"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Description / Notes</label>
+          <input type="text" id="vmDesc" placeholder="e.g. Primary LG VM in DataCenter" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+          <button type="button" onclick="closeMachineModal()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md">Save Machine</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    let machines = [];
+    let currentTaskId = null;
+    let pollInterval = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      fetchMachines();
+      fetchReports();
+    });
+
+    function switchTab(tab) {
+      ['ops', 'inventory', 'reports'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tabBtn-${t}`);
+        if (t === tab) {
+          btn.className = "px-3.5 py-1.5 rounded-lg text-sm font-medium transition bg-indigo-600 text-white shadow-sm";
+        } else {
+          btn.className = "px-3.5 py-1.5 rounded-lg text-sm font-medium transition text-slate-400 hover:text-white";
+        }
+      });
+    }
+
+    function updateModeSelection() {
+      const mode = document.querySelector('input[name="operationMode"]:checked').value;
+      const scanCard = document.getElementById('modeCard-scan');
+      const cleanCard = document.getElementById('modeCard-clean');
+      const btnText = document.getElementById('runBtnText');
+
+      if (mode === 'scan') {
+        scanCard.className = "relative flex p-4 rounded-xl border cursor-pointer transition select-none bg-slate-900/60 border-indigo-500/50 hover:bg-slate-900";
+        cleanCard.className = "relative flex p-4 rounded-xl border cursor-pointer transition select-none bg-slate-900/30 border-slate-800 hover:bg-slate-900";
+        btnText.textContent = "Run Redundant Files Check";
+      } else {
+        cleanCard.className = "relative flex p-4 rounded-xl border cursor-pointer transition select-none bg-slate-900/60 border-indigo-500/50 hover:bg-slate-900";
+        scanCard.className = "relative flex p-4 rounded-xl border cursor-pointer transition select-none bg-slate-900/30 border-slate-800 hover:bg-slate-900";
+        btnText.textContent = "Run Clean & Purge Mode";
+      }
+    }
+
+    async function fetchMachines() {
+      try {
+        const res = await fetch('/api/machines');
+        machines = await res.json();
+        renderOpsMachineList();
+        renderInventoryTable();
+      } catch (err) {
+        console.error("Failed to load machines:", err);
+      }
+    }
+
+    function renderOpsMachineList() {
+      const list = document.getElementById('targetMachinesList');
+      if (!machines.length) {
+        list.innerHTML = `<div class="text-center py-6 text-slate-500 text-sm">No machines configured. Go to <strong>VM Inventory</strong> to add target machines.</div>`;
+        return;
+      }
+
+      list.innerHTML = machines.map(m => {
+        const pathPreview = (m.paths || []).slice(0, 2).join(", ") + ((m.paths || []).length > 2 ? ' ...' : '');
+        return `
+        <label class="flex items-center justify-between p-3.5 bg-slate-900/50 hover:bg-slate-900 border border-slate-800/80 rounded-xl cursor-pointer transition">
+          <div class="flex items-center gap-3">
+            <input type="checkbox" name="targetVm" value="${m.id}" checked class="w-4 h-4 rounded border-slate-700 text-indigo-600 focus:ring-indigo-500 bg-slate-950">
+            <div>
+              <div class="font-semibold text-sm text-slate-200 flex items-center gap-2">
+                ${m.name}
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-mono">${m.connection_type.toUpperCase()}</span>
+              </div>
+              <div class="text-xs text-slate-400 font-mono mt-0.5">${m.host} &bull; <span class="text-slate-500">${pathPreview || 'No paths'}</span></div>
+            </div>
+          </div>
+          <button type="button" onclick="testConnection('${m.id}', event)" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-400 border border-slate-700 transition">
+            Ping
+          </button>
+        </label>
+        `;
+      }).join('');
+    }
+
+    function renderInventoryTable() {
+      const tbody = document.getElementById('inventoryTableBody');
+      if (!machines.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-500">No machines configured.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = machines.map(m => {
+        const pathsFormatted = (m.paths || []).map(p => `<div class="font-mono text-xs text-slate-400 truncate max-w-xs">${p}</div>`).join('') || '<span class="text-xs text-slate-500">None</span>';
+        return `
+        <tr class="hover:bg-slate-900/40 border-b border-slate-800/60 transition">
+          <td class="py-3 px-4 font-semibold text-slate-200">${m.name}</td>
+          <td class="py-3 px-4 font-mono text-xs text-slate-300">${m.host}:${m.port}</td>
+          <td class="py-3 px-4">
+            <span class="px-2 py-0.5 rounded text-xs font-mono uppercase ${m.connection_type === 'local' ? 'bg-amber-900/30 text-amber-300' : 'bg-indigo-900/30 text-indigo-300'}">
+              ${m.connection_type}
+            </span>
+          </td>
+          <td class="py-3 px-4">${pathsFormatted}</td>
+          <td class="py-3 px-4 text-center" id="connStatus-${m.id}">
+            <button onclick="testConnection('${m.id}')" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-400 border border-slate-700">
+              Test Connection
+            </button>
+          </td>
+          <td class="py-3 px-4 text-right space-x-2">
+            <button onclick="editMachine('${m.id}')" class="text-xs text-indigo-400 hover:text-indigo-300 font-medium">Edit</button>
+            <button onclick="deleteMachine('${m.id}')" class="text-xs text-rose-400 hover:text-rose-300 font-medium">Delete</button>
+          </td>
+        </tr>
+        `;
+      }).join('');
+    }
+
+    function selectAllMachines(select) {
+      document.querySelectorAll('input[name="targetVm"]').forEach(cb => cb.checked = select);
+    }
+
+    async function testConnection(id, event) {
+      if (event) event.stopPropagation();
+      const statusCell = document.getElementById(`connStatus-${id}`);
+      if (statusCell) statusCell.innerHTML = `<span class="text-xs text-slate-400 animate-pulse">Testing...</span>`;
+
+      const machine = machines.find(m => m.id === id);
+      if (!machine) return;
+
+      try {
+        const res = await fetch('/api/machines/test', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(machine)
+        });
+        const data = await res.json();
+        if (statusCell) {
+          if (data.success) {
+            statusCell.innerHTML = `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-900/30 text-emerald-300 border border-emerald-500/30" title="${data.os_info}">Online (${data.latency_ms}ms)</span>`;
+          } else {
+            statusCell.innerHTML = `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-900/30 text-rose-300 border border-rose-500/30" title="${data.message}">Offline</span>`;
+          }
+        }
+      } catch (e) {
+        if (statusCell) statusCell.innerHTML = `<span class="text-xs text-rose-400">Error</span>`;
+      }
+    }
+
+    async function executeSelectedTask() {
+      const selectedVms = Array.from(document.querySelectorAll('input[name="targetVm"]:checked')).map(cb => cb.value);
+      if (!selectedVms.length) {
+        alert("Please select at least one target Virtual Machine.");
+        return;
+      }
+
+      const mode = document.querySelector('input[name="operationMode"]:checked').value;
+      const runBtn = document.getElementById('runTaskBtn');
+      runBtn.disabled = true;
+
+      document.getElementById('executionPanel').classList.remove('hidden');
+      document.getElementById('taskModeLabel').textContent = mode === 'scan' ? "Redundant Files Check (Audit Mode)" : "Clean & Purge Mode";
+      document.getElementById('taskCurrentMachine').textContent = "Starting...";
+      document.getElementById('taskReportLinks').classList.add('hidden');
+      document.getElementById('taskProgressBar').style.width = '5%';
+      document.getElementById('taskPercent').textContent = '5%';
+      document.getElementById('terminalLog').textContent = "Submitting task to background engine...\n";
+
+      try {
+        const res = await fetch('/api/execute', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ mode: mode, machine_ids: selectedVms })
+        });
+        const data = await res.json();
+        currentTaskId = data.task_id;
+        pollTaskProgress();
+      } catch (err) {
+        alert("Failed to initiate task: " + err);
+        runBtn.disabled = false;
+      }
+    }
+
+    function pollTaskProgress() {
+      if (pollInterval) clearInterval(pollInterval);
+
+      pollInterval = setInterval(async () => {
+        if (!currentTaskId) return;
+        try {
+          const res = await fetch(`/api/tasks/${currentTaskId}`);
+          const task = await res.json();
+
+          document.getElementById('taskProgressBar').style.width = `${task.progress}%`;
+          document.getElementById('taskPercent').textContent = `${task.progress}%`;
+          document.getElementById('taskCurrentMachine').textContent = task.current_machine || 'In progress';
+
+          if (task.log_entries && task.log_entries.length) {
+            const terminal = document.getElementById('terminalLog');
+            terminal.textContent = task.log_entries.join('\n');
+            terminal.scrollTop = terminal.scrollHeight;
+          }
+
+          if (task.status === 'completed' || task.status === 'failed') {
+            clearInterval(pollInterval);
+            document.getElementById('runTaskBtn').disabled = false;
+            document.getElementById('statusSpinner').classList.add('hidden');
+
+            if (task.report_file) {
+              const reportLinks = document.getElementById('taskReportLinks');
+              reportLinks.classList.remove('hidden');
+              document.getElementById('btnViewHtmlReport').href = `/reports/${task.report_file}`;
+              document.getElementById('btnViewRawLog').href = `/logs/${task.log_file}`;
+              fetchReports();
+            }
+          }
+        } catch (e) {
+          console.error("Poll error:", e);
+        }
+      }, 1000);
+    }
+
+    async function fetchReports() {
+      try {
+        const res = await fetch('/api/reports');
+        const reports = await res.json();
+        const tbody = document.getElementById('reportsTableBody');
+        const badge = document.getElementById('reportsBadge');
+
+        if (!reports.length) {
+          tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-500">No reports generated yet.</td></tr>`;
+          badge.classList.add('hidden');
+          return;
+        }
+
+        badge.classList.remove('hidden');
+        tbody.innerHTML = reports.map(r => {
+          const modeBadge = r.mode === 'clean' 
+            ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-900/40 text-emerald-300 border border-emerald-500/30">CLEAN</span>'
+            : '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-900/40 text-amber-300 border border-amber-500/30">SCAN</span>';
+          
+          return `
+          <tr class="hover:bg-slate-900/40 border-b border-slate-800/60 transition">
+            <td class="py-3 px-4 font-mono text-xs text-indigo-400 font-semibold">${r.filename}</td>
+            <td class="py-3 px-4">${modeBadge}</td>
+            <td class="py-3 px-4 text-xs text-slate-400">${r.modified}</td>
+            <td class="py-3 px-4 text-xs font-mono text-slate-400">${(r.size / 1024).toFixed(1)} KB</td>
+            <td class="py-3 px-4 text-right space-x-2">
+              <a href="/reports/${r.filename}" target="_blank" class="px-3 py-1 bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 rounded text-xs font-medium border border-indigo-500/30 transition">
+                Open HTML Report &rarr;
+              </a>
+            </td>
+          </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        console.error("Failed to load reports:", err);
+      }
+    }
+
+    function openAddMachineModal() {
+      document.getElementById('modalTitle').textContent = "Add Virtual Machine";
+      document.getElementById('machineForm').reset();
+      document.getElementById('vmId').value = "";
+      document.getElementById('vmPort').value = "22";
+      toggleAuthFields();
+      document.getElementById('machineModal').classList.remove('hidden');
+    }
+
+    function closeMachineModal() {
+      document.getElementById('machineModal').classList.add('hidden');
+    }
+
+    function toggleAuthFields() {
+      const type = document.getElementById('vmConnType').value;
+      document.getElementById('authFields').style.display = type === 'ssh' ? 'grid' : 'none';
+    }
+
+    function editMachine(id) {
+      const m = machines.find(item => item.id === id);
+      if (!m) return;
+      document.getElementById('modalTitle').textContent = "Edit Virtual Machine";
+      document.getElementById('vmId').value = m.id;
+      document.getElementById('vmName').value = m.name;
+      document.getElementById('vmHost').value = m.host;
+      document.getElementById('vmPort').value = m.port;
+      document.getElementById('vmConnType').value = m.connection_type;
+      document.getElementById('vmUsername').value = m.username || '';
+      document.getElementById('vmPassword').value = m.has_password ? '••••••••' : '';
+      document.getElementById('vmKeyFile').value = m.key_file || '';
+      document.getElementById('vmPaths').value = (m.paths || []).join('\n');
+      document.getElementById('vmDesc').value = m.description || '';
+      toggleAuthFields();
+      document.getElementById('machineModal').classList.remove('hidden');
+    }
+
+    async function saveMachineForm(e) {
+      e.preventDefault();
+      const payload = {
+        id: document.getElementById('vmId').value || undefined,
+        name: document.getElementById('vmName').value,
+        host: document.getElementById('vmHost').value,
+        port: document.getElementById('vmPort').value,
+        connection_type: document.getElementById('vmConnType').value,
+        username: document.getElementById('vmUsername').value,
+        password: document.getElementById('vmPassword').value,
+        key_file: document.getElementById('vmKeyFile').value,
+        paths: document.getElementById('vmPaths').value,
+        description: document.getElementById('vmDesc').value
+      };
+
+      try {
+        const res = await fetch('/api/machines', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          closeMachineModal();
+          fetchMachines();
+        }
+      } catch (err) {
+        alert("Failed to save machine: " + err);
+      }
+    }
+
+    async function deleteMachine(id) {
+      if (!confirm("Are you sure you want to remove this machine from the inventory?")) return;
+      try {
+        await fetch(`/api/machines/${id}`, { method: 'DELETE' });
+        fetchMachines();
+      } catch (err) {
+        alert("Failed to delete: " + err);
+      }
+    }
+
+    function clearLogWindow() {
+      document.getElementById('terminalLog').textContent = "";
+    }
+  </script>
+</body>
+</html>

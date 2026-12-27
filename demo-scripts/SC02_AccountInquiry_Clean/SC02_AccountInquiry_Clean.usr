@@ -1,0 +1,4 @@
+[General]
+Type=Multi
+[Actions]
+Action=Action.c

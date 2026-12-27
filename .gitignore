@@ -1,0 +1,24 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Runtime artifacts (optional: keep demo reports if desired, or ignore runtime logs/reports)
+reports/*.html
+logs/*.log
+!reports/.gitkeep
+!logs/.gitkeep
