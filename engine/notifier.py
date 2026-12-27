@@ -1,7 +1,7 @@
 """
-Email notification module for VuShed.
-Sends formatted HTML execution summaries with attached HTML reports and logs
-via SMTP.
+Email notification module for VuShed with Rogers corporate styling.
+Sends professional HTML execution summaries with attached HTML reports and logs
+optimized for 100% compatibility with Microsoft Outlook desktop and web.
 """
 
 import os
@@ -27,7 +27,7 @@ def human_size(bytes_val: int) -> str:
 
 
 class EmailNotifier:
-    """Handles sending LoadRunner cleanup report summaries over SMTP."""
+    """Handles sending LoadRunner cleanup report summaries over SMTP with Rogers branding."""
 
     def __init__(self, email_config: Dict[str, Any], logger_func=None):
         self.config = email_config
@@ -44,7 +44,7 @@ class EmailNotifier:
             self.to_addresses = [a.strip() for a in self.to_addresses.split(',') if a.strip()]
 
     def test_connection(self, recipient: Optional[str] = None) -> Tuple[bool, str]:
-        """Verify SMTP connectivity and send a test email."""
+        """Verify SMTP connectivity and send a test email with Rogers branding."""
         if not self.smtp_host:
             return False, "SMTP Host is not configured."
 
@@ -53,32 +53,43 @@ class EmailNotifier:
             return False, "No recipient email address specified for test."
 
         msg = MIMEMultipart('alternative')
-        msg['Subject'] = "[VuShed] Test Email Notification - Connectivity Verified"
+        msg['Subject'] = "[VuShed] Rogers SMTP Relay Test - Verified"
         msg['From'] = self.from_address
         msg['To'] = target_recipient
 
         html_body = f"""<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"></head>
-<body style="font-family: Arial, sans-serif; background-color: #f8fafc; color: #1e293b; padding: 24px;">
-  <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 12px; padding: 28px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-    <div style="background: linear-gradient(135deg, #1e1b4b, #312e81); color: #ffffff; padding: 20px; border-radius: 8px; text-align: center;">
-      <h2 style="margin: 0; font-size: 22px; font-weight: bold;">VuShed Email Alert Test</h2>
-      <p style="margin: 6px 0 0; font-size: 13px; color: #c7d2fe;">Multi-VM LoadRunner Redundant Files Manager</p>
-    </div>
-    <div style="padding: 24px 0 12px;">
-      <p style="font-size: 14px; line-height: 1.6;">Hello,</p>
-      <p style="font-size: 14px; line-height: 1.6;">This is a test message from <strong>VuShed</strong> confirming that your SMTP server configuration is working properly.</p>
-      <table style="width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px;">
-        <tr><td style="padding: 8px 0; color: #64748b; border-bottom: 1px solid #f1f5f9;">SMTP Host:</td><td style="padding: 8px 0; font-weight: bold; border-bottom: 1px solid #f1f5f9;">{self.smtp_host}:{self.smtp_port}</td></tr>
-        <tr><td style="padding: 8px 0; color: #64748b; border-bottom: 1px solid #f1f5f9;">TLS / SSL:</td><td style="padding: 8px 0; font-weight: bold; border-bottom: 1px solid #f1f5f9;">{'TLS' if self.use_tls else ('SSL' if self.use_ssl else 'Plain')}</td></tr>
-        <tr><td style="padding: 8px 0; color: #64748b;">Timestamp:</td><td style="padding: 8px 0; font-weight: bold;">{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</td></tr>
-      </table>
-    </div>
-    <div style="border-top: 1px solid #e2e8f0; padding-top: 16px; margin-top: 20px; text-align: center; color: #94a3b8; font-size: 11px;">
-      VuShed &bull; Automated Daily LoadRunner Cleanup & Storage Reclaim
-    </div>
-  </div>
+<body style="font-family: Arial, sans-serif; background-color: #f1f5f9; color: #111827; margin: 0; padding: 20px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; overflow: hidden;">
+    <tr>
+      <td bgcolor="#DA291C" style="background-color: #DA291C; padding: 22px 24px; color: #ffffff; text-align: left;">
+        <div style="font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: #fee2e2;">ROGERS PERFORMANCE ENGINEERING &bull; VUSHED</div>
+        <h2 style="margin: 6px 0 0; font-size: 20px; font-weight: bold; color: #ffffff;">SMTP Email Notification Verified</h2>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding: 24px;">
+        <p style="font-size: 14px; line-height: 1.5; margin: 0 0 16px; color: #1e293b;">Hello,</p>
+        <p style="font-size: 14px; line-height: 1.5; margin: 0 0 16px; color: #1e293b;">
+          This email confirms that the <strong>Rogers SMTP Relay</strong> integration for <strong>VuShed</strong> is active and delivering messages correctly.
+        </p>
+        <table role="presentation" width="100%" cellpadding="6" cellspacing="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; margin: 16px 0;">
+          <tr><td style="color: #64748b; width: 35%; border-bottom: 1px solid #e2e8f0;">SMTP Host:</td><td style="font-weight: bold; color: #1e293b; border-bottom: 1px solid #e2e8f0;">{self.smtp_host}:{self.smtp_port}</td></tr>
+          <tr><td style="color: #64748b; border-bottom: 1px solid #e2e8f0;">Security:</td><td style="font-weight: bold; color: #1e293b; border-bottom: 1px solid #e2e8f0;">{'STARTTLS' if self.use_tls else ('SSL' if self.use_ssl else 'Plain Relay')}</td></tr>
+          <tr><td style="color: #64748b;">Timestamp:</td><td style="font-weight: bold; color: #1e293b;">{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</td></tr>
+        </table>
+        <p style="font-size: 13px; color: #475569; margin: 0;">
+          Automated daily file check and cleanup reports will now be delivered to this address.
+        </p>
+      </td>
+    </tr>
+    <tr>
+      <td bgcolor="#f8fafc" style="background-color: #f8fafc; border-top: 2px solid #DA291C; padding: 14px 24px; text-align: center; color: #64748b; font-size: 11px;">
+        Rogers Performance Engineering &bull; VuShed Automated LoadRunner Storage Reclaim
+      </td>
+    </tr>
+  </table>
 </body>
 </html>"""
         msg.attach(MIMEText(html_body, 'html'))
@@ -92,7 +103,7 @@ class EmailNotifier:
     def send_task_report_email(self, task_id: str, mode: str, summary_stats: Dict[str, Any],
                               rows: List[Dict[str, Any]], html_report_path: Optional[str] = None,
                               log_path: Optional[str] = None) -> Tuple[bool, str]:
-        """Send execution summary email with optional attachments."""
+        """Send professional Rogers-branded execution summary email with 1 row per script."""
         if not self.config.get('enabled', False):
             return False, "Email notifications are disabled in settings."
         if not self.smtp_host or not self.to_addresses:
@@ -109,101 +120,160 @@ class EmailNotifier:
         msg['From'] = self.from_address
         msg['To'] = ", ".join(self.to_addresses)
 
-        # Build table rows for top results (up to 15 rows)
-        preview_rows = rows[:20]
+        # Build clean table rows (1 row per script)
+        preview_rows = rows[:25]
         table_rows_html = []
-        for r in preview_rows:
-            st_color = "#10b981" if "clean" in r['status'].lower() else ("#f59e0b" if "redundant" in r['status'].lower() else "#ef4444")
+        for idx, r in enumerate(preview_rows):
+            bg_color = "#ffffff" if idx % 2 == 0 else "#f8fafc"
+
+            # Status styling
+            st_text = r.get('status', 'Clean')
+            if 'clean' in st_text.lower():
+                badge_style = "color: #15803d; background-color: #dcfce7; border: 1px solid #86efac;"
+            elif 'redundant' in st_text.lower():
+                badge_style = "color: #b45309; background-color: #fef3c7; border: 1px solid #fde68a;"
+            else:
+                badge_style = "color: #b91c1c; background-color: #fee2e2; border: 1px solid #fca5a5;"
+
+            # File types list
+            ft_raw = r.get('file_type_raw', [])
+            if ft_raw and ft_raw != ['None (All Clean)']:
+                ft_display = "".join(f"<div style='margin: 2px 0;'>&bull; {item}</div>" for item in ft_raw)
+            else:
+                ft_display = "<span style='color: #15803d; font-weight: bold;'>None (All Clean)</span>"
+
+            # Occurrences list
+            occ_raw = r.get('occurrences_raw', [])
+            total_sum = r.get('total_summary', '')
+            if occ_raw and occ_raw != ['0 files (0 B)']:
+                occ_lines = [f"<div style='margin: 2px 0;'>{item}</div>" for item in occ_raw]
+                if total_sum:
+                    occ_lines.append(f"<div style='font-weight: bold; color: #DA291C; margin-top: 4px; padding-top: 4px; border-top: 1px solid #e2e8f0;'>{total_sum}</div>")
+                occ_display = "".join(occ_lines)
+            else:
+                occ_display = "0 files (0 B)"
+
             table_rows_html.append(f"""
-            <tr style="border-bottom: 1px solid #e2e8f0; font-size: 12px;">
-              <td style="padding: 10px 12px; font-weight: bold; color: #1e293b;">{r['machine']}</td>
-              <td style="padding: 10px 12px; font-family: monospace; color: #4f46e5;">{r['script_name']}</td>
-              <td style="padding: 10px 12px; color: #475569;">{r['file_type']}</td>
-              <td style="padding: 10px 12px; color: #334155; font-weight: 500;">{r['occurrences']}</td>
-              <td style="padding: 10px 12px;"><span style="display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: bold; color: {st_color}; background-color: #f1f5f9;">{r['status']}</span></td>
+            <tr bgcolor="{bg_color}" style="background-color: {bg_color}; border-bottom: 1px solid #e2e8f0; font-size: 12px; vertical-align: top;">
+              <td style="padding: 10px 12px; font-weight: bold; color: #0f172a; white-space: nowrap;">{r['machine']}</td>
+              <td style="padding: 10px 12px; font-family: Consolas, Monaco, monospace; color: #DA291C; font-weight: bold;">{r['script_name']}</td>
+              <td style="padding: 10px 12px; color: #1e293b;">{ft_display}</td>
+              <td style="padding: 10px 12px; color: #334155;">{occ_display}</td>
+              <td style="padding: 10px 12px; white-space: nowrap;">
+                <span style="display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; {badge_style}">
+                  {st_text}
+                </span>
+              </td>
             </tr>
             """)
 
         remaining_count = len(rows) - len(preview_rows)
-        more_notice = f"<p style='color: #64748b; font-size: 12px; text-align: center; margin-top: 12px;'>... and {remaining_count} more item(s). See the attached full HTML report.</p>" if remaining_count > 0 else ""
+        more_notice = f"<p style='color: #64748b; font-size: 12px; text-align: center; margin-top: 12px; margin-bottom: 0;'>... and {remaining_count} additional script(s). See the attached full HTML report.</p>" if remaining_count > 0 else ""
 
+        metric_heading = "Space Reclaimed" if mode == 'clean' else "Redundant Space Found"
+
+        # Bulletproof Outlook-compatible HTML table structure
         html_body = f"""<!DOCTYPE html>
 <html>
-<head><meta charset="utf-8"></head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; color: #0f172a; margin: 0; padding: 24px;">
-  <div style="max-width: 760px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05);">
+<head>
+  <meta charset="utf-8">
+  <title>VuShed Report</title>
+</head>
+<body style="font-family: Arial, Helvetica, sans-serif; background-color: #f1f5f9; color: #111827; margin: 0; padding: 20px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 820px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; border: 1px solid #cbd5e1; overflow: hidden;">
     
-    <!-- Top Banner -->
-    <div style="background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%); color: #ffffff; padding: 32px 28px;">
-      <div style="display: inline-block; background: rgba(255,255,255,0.15); padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px;">
-        {mode.upper()} MODE &bull; TASK {task_id}
-      </div>
-      <h1 style="margin: 0; font-size: 24px; font-weight: 800; tracking-tight: -0.025em;">
-        VuShed: LoadRunner Scripts Cleanup Summary
-      </h1>
-      <p style="margin: 8px 0 0; font-size: 13px; color: #cbd5e1;">
-        Completed at {datetime.now().strftime('%b %d, %Y %I:%M:%S %p')} &bull; Duration: {summary_stats.get('duration_sec', 0)}s
-      </p>
-
-      <!-- Key Metrics Row -->
-      <table style="width: 100%; border-collapse: separate; border-spacing: 12px 0; margin-top: 24px;">
-        <tr>
-          <td style="background: rgba(255,255,255,0.1); border-radius: 10px; padding: 12px 16px; width: 25%;">
-            <div style="font-size: 11px; color: #c7d2fe;">Target Machines</div>
-            <div style="font-size: 20px; font-weight: bold; color: #ffffff; margin-top: 4px;">{summary_stats.get('distinct_machines', 0)}</div>
-          </td>
-          <td style="background: rgba(255,255,255,0.1); border-radius: 10px; padding: 12px 16px; width: 25%;">
-            <div style="font-size: 11px; color: #c7d2fe;">VuGen Scripts</div>
-            <div style="font-size: 20px; font-weight: bold; color: #ffffff; margin-top: 4px;">{summary_stats.get('distinct_scripts', 0)}</div>
-          </td>
-          <td style="background: rgba(255,255,255,0.1); border-radius: 10px; padding: 12px 16px; width: 25%;">
-            <div style="font-size: 11px; color: #c7d2fe;">Items Processed</div>
-            <div style="font-size: 20px; font-weight: bold; color: #ffffff; margin-top: 4px;">{summary_stats.get('total_items', 0)}</div>
-          </td>
-          <td style="background: rgba(255,255,255,0.1); border-radius: 10px; padding: 12px 16px; width: 25%;">
-            <div style="font-size: 11px; color: #c7d2fe;">{'Space Reclaimed' if mode == 'clean' else 'Redundant Space'}</div>
-            <div style="font-size: 20px; font-weight: bold; color: {'#34d399' if mode == 'clean' else '#fbbf24'}; margin-top: 4px;">{formatted_size}</div>
-          </td>
-        </tr>
-      </table>
-    </div>
-
-    <!-- Body Content -->
-    <div style="padding: 28px;">
-      <h3 style="margin: 0 0 14px; font-size: 14px; font-weight: 700; text-transform: uppercase; color: #475569; letter-spacing: 0.05em;">
-        Execution Breakdown
-      </h3>
-
-      <table style="width: 100%; border-collapse: collapse; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; text-align: left;">
-        <thead>
-          <tr style="background-color: #f8fafc; border-bottom: 2px solid #e2e8f0; font-size: 11px; font-weight: bold; color: #64748b; text-transform: uppercase;">
-            <th style="padding: 10px 12px;">Machine</th>
-            <th style="padding: 10px 12px;">Script Name</th>
-            <th style="padding: 10px 12px;">File Type</th>
-            <th style="padding: 10px 12px;">Occurrences</th>
-            <th style="padding: 10px 12px;">Status</th>
+    <!-- Rogers Corporate Red Header Banner -->
+    <tr>
+      <td bgcolor="#DA291C" style="background-color: #DA291C; padding: 26px 30px; color: #ffffff;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td>
+              <div style="font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: #fee2e2;">
+                ROGERS PERFORMANCE ENGINEERING &bull; VUSHED AUTOMATION
+              </div>
+              <h1 style="margin: 6px 0 0; font-size: 22px; font-weight: bold; color: #ffffff; line-height: 1.3;">
+                LoadRunner Scripts Redundant Files Report
+              </h1>
+              <p style="margin: 6px 0 0; font-size: 13px; color: #fee2e2;">
+                Task: <strong>{task_id}</strong> &bull; Completed: <strong>{datetime.now().strftime('%b %d, %Y %I:%M:%S %p')}</strong> &bull; Duration: <strong>{summary_stats.get('duration_sec', 0)}s</strong>
+              </p>
+            </td>
           </tr>
-        </thead>
-        <tbody>
-          {''.join(table_rows_html) if table_rows_html else '<tr><td colspan="5" style="padding: 20px; text-align: center; color: #94a3b8;">No items processed.</td></tr>'}
-        </tbody>
-      </table>
-      {more_notice}
+        </table>
+      </td>
+    </tr>
 
-      <div style="background-color: #f8fafc; border-radius: 10px; padding: 16px; margin-top: 24px; border: 1px solid #e2e8f0;">
-        <h4 style="margin: 0 0 6px; font-size: 13px; font-weight: bold; color: #1e293b;">Attached Deliverables:</h4>
-        <p style="margin: 0; font-size: 12px; color: #64748b;">
-          The full standalone interactive HTML tabular report is attached to this email. Open it in any browser for interactive filtering, sorting, and printing.
-        </p>
-      </div>
-    </div>
+    <!-- Metric Summary Cards (Solid background for Outlook compatibility) -->
+    <tr>
+      <td style="padding: 20px 30px 10px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td width="23%" bgcolor="#f8fafc" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; text-align: left;">
+              <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #64748b;">Target Machines</div>
+              <div style="font-size: 20px; font-weight: bold; color: #0f172a; margin-top: 4px;">{summary_stats.get('distinct_machines', 0)}</div>
+            </td>
+            <td width="2%">&nbsp;</td>
+            <td width="23%" bgcolor="#f8fafc" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; text-align: left;">
+              <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #64748b;">VuGen Scripts</div>
+              <div style="font-size: 20px; font-weight: bold; color: #0f172a; margin-top: 4px;">{summary_stats.get('distinct_scripts', 0)}</div>
+            </td>
+            <td width="2%">&nbsp;</td>
+            <td width="23%" bgcolor="#f8fafc" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; text-align: left;">
+              <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #64748b;">Items Processed</div>
+              <div style="font-size: 20px; font-weight: bold; color: #0f172a; margin-top: 4px;">{summary_stats.get('total_items', 0)}</div>
+            </td>
+            <td width="2%">&nbsp;</td>
+            <td width="26%" bgcolor="#f8fafc" style="background-color: #f8fafc; border: 2px solid #DA291C; border-radius: 6px; padding: 12px 14px; text-align: left;">
+              <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #64748b;">{metric_heading}</div>
+              <div style="font-size: 20px; font-weight: bold; color: #DA291C; margin-top: 4px;">{formatted_size}</div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
 
-    <!-- Footer -->
-    <div style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 20px 28px; text-align: center; font-size: 12px; color: #94a3b8;">
-      VuShed &bull; Automated Multi-VM LoadRunner Script Cleanup Utility &bull; Triggered by Daily Scheduler (06:00 AM)
-    </div>
+    <!-- Main Results Table (1 Row per Script) -->
+    <tr>
+      <td style="padding: 15px 30px 24px;">
+        <div style="font-size: 13px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; color: #0f172a; margin-bottom: 10px;">
+          Execution Breakdown (1 Row Per Script)
+        </div>
 
-  </div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border: 1px solid #cbd5e1; border-collapse: collapse; text-align: left;">
+          <thead>
+            <tr bgcolor="#1e293b" style="background-color: #1e293b; color: #ffffff; font-size: 11px; font-weight: bold; text-transform: uppercase;">
+              <th style="padding: 10px 12px; border-bottom: 2px solid #0f172a;">Machine</th>
+              <th style="padding: 10px 12px; border-bottom: 2px solid #0f172a;">Script Folder Name</th>
+              <th style="padding: 10px 12px; border-bottom: 2px solid #0f172a;">File Type</th>
+              <th style="padding: 10px 12px; border-bottom: 2px solid #0f172a;">Occurrences & Size</th>
+              <th style="padding: 10px 12px; border-bottom: 2px solid #0f172a;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {''.join(table_rows_html) if table_rows_html else '<tr><td colspan="5" style="padding: 20px; text-align: center; color: #94a3b8;">No items processed.</td></tr>'}
+          </tbody>
+        </table>
+        {more_notice}
+
+        <!-- Attachment Notice -->
+        <table role="presentation" width="100%" cellpadding="12" cellspacing="0" border="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; margin-top: 20px;">
+          <tr>
+            <td style="font-size: 12px; color: #475569; line-height: 1.5;">
+              <strong style="color: #0f172a;">Attached Deliverables:</strong> The complete standalone interactive HTML tabular report is attached to this email (<code style="background-color: #e2e8f0; padding: 2px 4px; border-radius: 3px; color: #0f172a;">.html</code>). You can open it in Microsoft Edge, Chrome, or Firefox to filter, search, or print to PDF.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+
+    <!-- Rogers Footer Banner -->
+    <tr>
+      <td bgcolor="#f1f5f9" style="background-color: #f1f5f9; border-top: 3px solid #DA291C; padding: 16px 30px; text-align: center; color: #64748b; font-size: 11px;">
+        <strong>Rogers Performance Engineering</strong> &bull; VuShed Multi-VM LoadRunner Optimization &bull; Automated 6:00 AM Task
+      </td>
+    </tr>
+
+  </table>
 </body>
 </html>"""
 

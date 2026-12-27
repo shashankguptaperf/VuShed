@@ -339,42 +339,55 @@ def run_task_worker(task_id, mode, machine_ids, on_complete_callback=None):
                             script_name=s_name,
                             folder_path=s_dir,
                             file_type="None (All Clean)",
-                            occurrences="0 files",
+                            occurrences="0 files (0 B)",
                             status="Clean" if mode == 'scan' else "Already Clean",
                             status_type="clean"
                         )
                     else:
                         if mode == 'clean':
                             clean_results = scanner.clean_script_folder(s_dir, inspection)
+                            cat_list = []
+                            occ_list = []
+                            total_rec_sz = 0
+                            total_cl_cnt = 0
+                            total_fail_cnt = 0
                             for cr in clean_results:
                                 cat = cr['category']
                                 cl_cnt = cr['cleaned_count']
                                 fail_cnt = cr['failed_count']
                                 rec_sz = cr['reclaimed_size']
-                                if cl_cnt > 0:
-                                    reporter.add_table_row(
-                                        machine=m_name,
-                                        script_name=s_name,
-                                        folder_path=s_dir,
-                                        file_type=cat,
-                                        occurrences=f"{cl_cnt} purged ({human_size(rec_sz)})",
-                                        status="Cleaned",
-                                        raw_size=rec_sz,
-                                        raw_count=cl_cnt,
-                                        status_type="cleaned"
-                                    )
-                                if fail_cnt > 0:
-                                    err_detail = "; ".join(cr.get('errors', []))
-                                    reporter.add_table_row(
-                                        machine=m_name,
-                                        script_name=s_name,
-                                        folder_path=s_dir,
-                                        file_type=cat,
-                                        occurrences=f"{fail_cnt} failed",
-                                        status=f"Failed ({err_detail})",
-                                        status_type="danger"
-                                    )
+                                if cl_cnt > 0 or fail_cnt > 0:
+                                    cat_list.append(cat)
+                                    if cl_cnt > 0 and fail_cnt == 0:
+                                        occ_list.append(f"{cl_cnt} purged ({human_size(rec_sz)})")
+                                    elif fail_cnt > 0 and cl_cnt == 0:
+                                        occ_list.append(f"{fail_cnt} failed")
+                                    else:
+                                        occ_list.append(f"{cl_cnt} purged ({human_size(rec_sz)}), {fail_cnt} failed")
+                                    total_cl_cnt += cl_cnt
+                                    total_fail_cnt += fail_cnt
+                                    total_rec_sz += rec_sz
+
+                            st = "Cleaned" if total_fail_cnt == 0 else f"Partial ({total_fail_cnt} failed)"
+                            st_type = "cleaned" if total_fail_cnt == 0 else "danger"
+                            sum_label = f"Total: {total_cl_cnt} purged ({human_size(total_rec_sz)})" if cat_list else "0 files (0 B)"
+                            reporter.add_table_row(
+                                machine=m_name,
+                                script_name=s_name,
+                                folder_path=s_dir,
+                                file_type=cat_list,
+                                occurrences=occ_list,
+                                total_summary=sum_label,
+                                status=st,
+                                raw_size=total_rec_sz,
+                                raw_count=total_cl_cnt,
+                                status_type=st_type
+                            )
                         else:
+                            cat_list = []
+                            occ_list = []
+                            total_sz = 0
+                            total_cnt = 0
                             for cat, items in categories.items():
                                 if not items:
                                     continue
@@ -382,17 +395,24 @@ def run_task_worker(task_id, mode, machine_ids, on_complete_callback=None):
                                 sz = sum(item.get('size', 0) for item in items)
                                 is_dir = any(item.get('is_dir') for item in items)
                                 label = f"{count} folder(s)" if is_dir else f"{count} file(s)"
-                                reporter.add_table_row(
-                                    machine=m_name,
-                                    script_name=s_name,
-                                    folder_path=s_dir,
-                                    file_type=cat,
-                                    occurrences=f"{label} ({human_size(sz)})",
-                                    status="Redundant Detected",
-                                    raw_size=sz,
-                                    raw_count=count,
-                                    status_type="warning"
-                                )
+                                cat_list.append(cat)
+                                occ_list.append(f"{label} ({human_size(sz)})")
+                                total_sz += sz
+                                total_cnt += count
+
+                            sum_label = f"Total: {total_cnt} items ({human_size(total_sz)})"
+                            reporter.add_table_row(
+                                machine=m_name,
+                                script_name=s_name,
+                                folder_path=s_dir,
+                                file_type=cat_list,
+                                occurrences=occ_list,
+                                total_summary=sum_label,
+                                status="Redundant Detected",
+                                raw_size=total_sz,
+                                raw_count=total_cnt,
+                                status_type="warning"
+                            )
 
             else:
                 reporter.append_log(f"Connecting to remote VM {machine.get('host')}:{machine.get('port', 22)} as {machine.get('username')}...")
@@ -440,41 +460,54 @@ def run_task_worker(task_id, mode, machine_ids, on_complete_callback=None):
                             script_name=s_name,
                             folder_path=s_path,
                             file_type="None (All Clean)",
-                            occurrences="0 files",
+                            occurrences="0 files (0 B)",
                             status="Clean" if mode == 'scan' else "Already Clean",
                             status_type="clean"
                         )
                     else:
                         if mode == 'clean':
+                            cat_list = []
+                            occ_list = []
+                            total_rec_sz = 0
+                            total_cl_cnt = 0
+                            total_fail_cnt = 0
                             for cr in clean_info:
                                 cat = cr['category']
                                 cl_cnt = cr['cleaned_count']
                                 fail_cnt = cr['failed_count']
                                 rec_sz = cr['reclaimed_size']
-                                if cl_cnt > 0:
-                                    reporter.add_table_row(
-                                        machine=m_name,
-                                        script_name=s_name,
-                                        folder_path=s_path,
-                                        file_type=cat,
-                                        occurrences=f"{cl_cnt} purged ({human_size(rec_sz)})",
-                                        status="Cleaned",
-                                        raw_size=rec_sz,
-                                        raw_count=cl_cnt,
-                                        status_type="cleaned"
-                                    )
-                                if fail_cnt > 0:
-                                    errs = "; ".join(cr.get('errors', []))
-                                    reporter.add_table_row(
-                                        machine=m_name,
-                                        script_name=s_name,
-                                        folder_path=s_path,
-                                        file_type=cat,
-                                        occurrences=f"{fail_cnt} failed",
-                                        status=f"Failed ({errs})",
-                                        status_type="danger"
-                                    )
+                                if cl_cnt > 0 or fail_cnt > 0:
+                                    cat_list.append(cat)
+                                    if cl_cnt > 0 and fail_cnt == 0:
+                                        occ_list.append(f"{cl_cnt} purged ({human_size(rec_sz)})")
+                                    elif fail_cnt > 0 and cl_cnt == 0:
+                                        occ_list.append(f"{fail_cnt} failed")
+                                    else:
+                                        occ_list.append(f"{cl_cnt} purged ({human_size(rec_sz)}), {fail_cnt} failed")
+                                    total_cl_cnt += cl_cnt
+                                    total_fail_cnt += fail_cnt
+                                    total_rec_sz += rec_sz
+
+                            st = "Cleaned" if total_fail_cnt == 0 else f"Partial ({total_fail_cnt} failed)"
+                            st_type = "cleaned" if total_fail_cnt == 0 else "danger"
+                            sum_label = f"Total: {total_cl_cnt} purged ({human_size(total_rec_sz)})" if cat_list else "0 files (0 B)"
+                            reporter.add_table_row(
+                                machine=m_name,
+                                script_name=s_name,
+                                folder_path=s_path,
+                                file_type=cat_list,
+                                occurrences=occ_list,
+                                total_summary=sum_label,
+                                status=st,
+                                raw_size=total_rec_sz,
+                                raw_count=total_cl_cnt,
+                                status_type=st_type
+                            )
                         else:
+                            cat_list = []
+                            occ_list = []
+                            total_sz = 0
+                            total_cnt = 0
                             for cat, items in categories.items():
                                 if not items:
                                     continue
@@ -482,17 +515,24 @@ def run_task_worker(task_id, mode, machine_ids, on_complete_callback=None):
                                 sz = sum(item.get('size', 0) for item in items)
                                 is_dir = any(item.get('is_dir') for item in items)
                                 label = f"{count} folder(s)" if is_dir else f"{count} file(s)"
-                                reporter.add_table_row(
-                                    machine=m_name,
-                                    script_name=s_name,
-                                    folder_path=s_path,
-                                    file_type=cat,
-                                    occurrences=f"{label} ({human_size(sz)})",
-                                    status="Redundant Detected",
-                                    raw_size=sz,
-                                    raw_count=count,
-                                    status_type="warning"
-                                )
+                                cat_list.append(cat)
+                                occ_list.append(f"{label} ({human_size(sz)})")
+                                total_sz += sz
+                                total_cnt += count
+
+                            sum_label = f"Total: {total_cnt} items ({human_size(total_sz)})"
+                            reporter.add_table_row(
+                                machine=m_name,
+                                script_name=s_name,
+                                folder_path=s_path,
+                                file_type=cat_list,
+                                occurrences=occ_list,
+                                total_summary=sum_label,
+                                status="Redundant Detected",
+                                raw_size=total_sz,
+                                raw_count=total_cnt,
+                                status_type="warning"
+                            )
 
         except Exception as e:
             reporter.append_log(f"Exception while processing {m_name}: {str(e)}")
