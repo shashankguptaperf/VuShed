@@ -8,10 +8,12 @@ import time
 import socket
 from typing import Dict, Any, List, Optional, Tuple
 
+PARAMIKO_ERROR = None
 try:
     import paramiko
-except ImportError:
+except Exception as e:
     paramiko = None
+    PARAMIKO_ERROR = str(e)
 
 
 class RemoteVMClient:
@@ -25,12 +27,15 @@ class RemoteVMClient:
         self.password = machine_config.get('password', '')
         self.key_file = machine_config.get('key_file', '')
         self.log = logger_func or print
-        self.client: Optional[paramiko.SSHClient] = None
+        self.client: Optional[Any] = None
 
     def connect(self, timeout=10) -> Tuple[bool, str]:
         """Establish SSH connection to the remote VM."""
         if not paramiko:
-            return False, "Paramiko library is not installed."
+            msg = "Paramiko library is not installed in this Python environment. Run 'pip install paramiko'."
+            if PARAMIKO_ERROR:
+                msg += f" (Import error: {PARAMIKO_ERROR})"
+            return False, msg
 
         try:
             self.client = paramiko.SSHClient()
