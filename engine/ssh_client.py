@@ -153,11 +153,11 @@ class RemoteVMClient:
         """Execute self-contained native PowerShell scanning payload via SSH stdin."""
         paths_json = json.dumps(paths)
 
-        ps_script = f'''
-$mode = "{mode}"
-$paths = ConvertFrom-Json '{paths_json}'
+        ps_script = r'''
+$mode = "__MODE__"
+$paths = ConvertFrom-Json '__PATHS_JSON__'
 
-$CATEGORIES = [ordered]@{{
+$CATEGORIES = [ordered]@{
     'Result Directories'   = @('result*', 'res*')
     'Replay Logs'          = @('output.txt', 'output.bak', 'output', 'output.log')
     'Driver Logs'          = @('mdrv*.log', 'mdrv_cmd.txt', 'mdrv*', 'logfile.log', 'logfile')
@@ -168,120 +168,120 @@ $CATEGORIES = [ordered]@{{
     'UI & Editor Cache'    = @('Bookmarks.xml', 'Bookmarks', 'Breakpoints.xml', 'Breakpoints', 'UserTasks.xml', 'UserTasks', 'OutputColoringDatabase.json', 'options')
     'LRE / ALM Metadata'   = @('ScriptUploadMetadata.xml', 'ScriptUploadMetadata')
     'Scratch Index & Pickles' = @('*.pickle', '*.idx')
-}}
+}
 
 $PROTECTED_EXTS = @('.usr', '.prm', '.dat', '.cfg', '.usp', '.h', '.bak', '.dat.idx')
 $PROTECTED_BASENAMES = @('custom_body_variables')
 
-function Test-IsProtected($base) {{
-    if ($base -eq 'output.bak') {{ return $false }}
-    if ($PROTECTED_BASENAMES -contains $base.ToLower()) {{ return $true }}
+function Test-IsProtected($base) {
+    if ($base -eq 'output.bak') { return $false }
+    if ($PROTECTED_BASENAMES -contains $base.ToLower()) { return $true }
     $ext = [System.IO.Path]::GetExtension($base).ToLower()
-    if ($PROTECTED_EXTS -contains $ext) {{ return $true }}
-    if ($base.ToLower().EndsWith('.dat.idx')) {{ return $true }}
-    if ($ext -eq '.c') {{
-        if ($base.ToLower() -eq 'pre_cci.c' -or $base.ToLower().StartsWith('combined_')) {{ return $false }}
+    if ($PROTECTED_EXTS -contains $ext) { return $true }
+    if ($base.ToLower().EndsWith('.dat.idx')) { return $true }
+    if ($ext -eq '.c') {
+        if ($base.ToLower() -eq 'pre_cci.c' -or $base.ToLower().StartsWith('combined_')) { return $false }
         return $true
-    }}
+    }
     return $false
-}}
+}
 
-function Get-JunkCategory($base) {{
-    if (Test-IsProtected $base) {{ return $null }}
-    foreach ($cat in $CATEGORIES.Keys) {{
-        if ($cat -eq 'Result Directories') {{ continue }}
-        foreach ($pat in $CATEGORIES[$cat]) {{
-            if ($base -like $pat) {{
-                if ($pat -eq '*.idx' -and $base.ToLower().EndsWith('.dat.idx')) {{ continue }}
+function Get-JunkCategory($base) {
+    if (Test-IsProtected $base) { return $null }
+    foreach ($cat in $CATEGORIES.Keys) {
+        if ($cat -eq 'Result Directories') { continue }
+        foreach ($pat in $CATEGORIES[$cat]) {
+            if ($base -like $pat) {
+                if ($pat -eq '*.idx' -and $base.ToLower().EndsWith('.dat.idx')) { continue }
                 return $cat
             }
-        }}
-    }}
+        }
+    }
     return $null
-}}
+}
 
-function Test-IsJunkDir($base) {{
-    foreach ($pat in $CATEGORIES['Result Directories']) {{
-        if ($base -like $pat) {{ return $true }}
-    }}
+function Test-IsJunkDir($base) {
+    foreach ($pat in $CATEGORIES['Result Directories']) {
+        if ($base -like $pat) { return $true }
+    }
     return $false
-}}
+}
 
 $outScripts = @()
-foreach ($root in $paths) {{
-    if (-not (Test-Path $root)) {{ continue }}
+foreach ($root in $paths) {
+    if (-not (Test-Path $root)) { continue }
     $allDirs = @()
-    if ((Get-ChildItem -Path $root -Filter '*.usr' -File -ErrorAction SilentlyContinue).Count -gt 0) {{
+    if ((Get-ChildItem -Path $root -Filter '*.usr' -File -ErrorAction SilentlyContinue).Count -gt 0) {
         $allDirs += (Get-Item $root).FullName
-    }}
-    Get-ChildItem -Path $root -Directory -Recurse -ErrorAction SilentlyContinue | ForEach-Object {{
-        if (-not (Test-IsJunkDir $_.Name)) {{
-            if ((Get-ChildItem -Path $_.FullName -Filter '*.usr' -File -ErrorAction SilentlyContinue).Count -gt 0) {{
+    }
+    Get-ChildItem -Path $root -Directory -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+        if (-not (Test-IsJunkDir $_.Name)) {
+            if ((Get-ChildItem -Path $_.FullName -Filter '*.usr' -File -ErrorAction SilentlyContinue).Count -gt 0) {
                 $allDirs += $_.FullName
             }
-        }}
-    }}
+        }
+    }
     $uniqueDirs = $allDirs | Select-Object -Unique
-    foreach ($sDir in $uniqueDirs) {{
+    foreach ($sDir in $uniqueDirs) {
         $usrFiles = Get-ChildItem -Path $sDir -Filter '*.usr' -File -ErrorAction SilentlyContinue
-        $sName = if ($usrFiles.Count -gt 0) {{ $usrFiles[0].BaseName }} else {{ [System.IO.Path]::GetFileName($sDir) }}
-        $catMap = [ordered]@{{}}
-        foreach ($k in $CATEGORIES.Keys) {{ $catMap[$k] = @() }}
+        $sName = if ($usrFiles.Count -gt 0) { $usrFiles[0].BaseName } else { [System.IO.Path]::GetFileName($sDir) }
+        $catMap = [ordered]@{}
+        foreach ($k in $CATEGORIES.Keys) { $catMap[$k] = @() }
         $entries = Get-ChildItem -Path $sDir -Force -ErrorAction SilentlyContinue
-        foreach ($e in $entries) {{
-            if ($e.PSIsContainer) {{
-                if (Test-IsJunkDir $e.Name) {{
+        foreach ($e in $entries) {
+            if ($e.PSIsContainer) {
+                if (Test-IsJunkDir $e.Name) {
                     $sz = 0; $cnt = 0
-                    Get-ChildItem -Path $e.FullName -File -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {{ $sz += $_.Length; $cnt++ }}
-                    $catMap['Result Directories'] += @{{ path = $e.FullName; name = $e.Name; size = $sz; is_dir = $true; file_count = $cnt }}
-                }}
-            }} else {{
+                    Get-ChildItem -Path $e.FullName -File -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { $sz += $_.Length; $cnt++ }
+                    $catMap['Result Directories'] += @{ path = $e.FullName; name = $e.Name; size = $sz; is_dir = $true; file_count = $cnt }
+                }
+            } else {
                 $cat = Get-JunkCategory $e.Name
-                if ($cat) {{
-                    $catMap[$cat] += @{{ path = $e.FullName; name = $e.Name; size = $e.Length; is_dir = $false }}
-                }}
-            }}
-        }}
+                if ($cat) {
+                    $catMap[$cat] += @{ path = $e.FullName; name = $e.Name; size = $e.Length; is_dir = $false }
+                }
+            }
+        }
 
         $cleanInfo = @()
-        if ($mode -eq 'clean') {{
-            foreach ($cat in $catMap.Keys) {{
+        if ($mode -eq 'clean') {
+            foreach ($cat in $catMap.Keys) {
                 $items = $catMap[$cat]
-                if ($items.Count -eq 0) {{ continue }}
+                if ($items.Count -eq 0) { continue }
                 $clCnt = 0; $failCnt = 0; $recSz = 0; $errs = @()
-                foreach ($item in $items) {{
+                foreach ($item in $items) {
                     $p = $item.path
                     $s = [int64]$item.size
-                    try {{
-                        if ($item.is_dir) {{
+                    try {
+                        if ($item.is_dir) {
                             $hasUsr = (Get-ChildItem -Path $p -Filter '*.usr' -File -Recurse -Force -ErrorAction SilentlyContinue).Count -gt 0
-                            if ($hasUsr) {{
+                            if ($hasUsr) {
                                 $failCnt++; $errs += "Safety: contains .usr"; continue
-                            }}
+                            }
                             Remove-Item -Path $p -Recurse -Force -ErrorAction Stop
                             $clCnt++; $recSz += $s
-                        }} else {{
-                            if (Test-IsProtected ([System.IO.Path]::GetFileName($p))) {{
+                        } else {
+                            if (Test-IsProtected ([System.IO.Path]::GetFileName($p))) {
                                 $failCnt++; $errs += "Protected file"; continue
-                            }}
+                            }
                             Remove-Item -Path $p -Force -ErrorAction Stop
                             $clCnt++; $recSz += $s
-                        }}
-                    }} catch {{
+                        }
+                    } catch {
                         $failCnt++; $errs += $_.Exception.Message
-                    }}
-                }}
-                $cleanInfo += @{{ category = $cat; cleaned_count = $clCnt; failed_count = $failCnt; reclaimed_size = $recSz; errors = $errs }}
-            }}
-        }}
+                    }
+                }
+                $cleanInfo += @{ category = $cat; cleaned_count = $clCnt; failed_count = $failCnt; reclaimed_size = $recSz; errors = $errs }
+            }
+        }
 
-        $outScripts += @{{ script_name = $sName; script_path = $sDir; categories = $catMap; clean_info = $cleanInfo }}
-    }}
-}}
+        $outScripts += @{ script_name = $sName; script_path = $sDir; categories = $catMap; clean_info = $cleanInfo }
+    }
+}
 
-$payload = @{{ scripts = $outScripts }} | ConvertTo-Json -Depth 6 -Compress
+$payload = @{ scripts = $outScripts } | ConvertTo-Json -Depth 6 -Compress
 Write-Output ('###JSON_START###' + $payload + '###JSON_END###')
-'''
+'''.replace('__MODE__', mode).replace('__PATHS_JSON__', paths_json)
 
         try:
             cmd = 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "& { [Console]::In.ReadToEnd() | Invoke-Expression }"'
