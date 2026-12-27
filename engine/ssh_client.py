@@ -115,13 +115,23 @@ class RemoteVMClient:
     def run_remote_scan_clean(self, mode: str, paths: List[str]) -> Dict[str, Any]:
         """
         Execute remote scanning or cleaning on VM.
-        Uses Python execution on remote VM if available, or SFTP fallback.
+        - On Windows VDIs / hosts: uses native PowerShell via stdin (fast, no dependencies required).
+        - On Linux hosts: uses Python if available.
+        - Fallback: uses SFTP directory traversal.
         """
         ok, msg = self.connect()
         if not ok:
             return {'error': msg, 'scripts': []}
 
-        # Check for remote python3 or python
+        # 1. Check if remote host is Windows (powershell.exe available)
+        code, out, _ = self.exec_command("powershell.exe -NoProfile -Command Write-Output PS_READY")
+        if code == 0 and "PS_READY" in out:
+            self.log(f"[{self.config.get('name')}] Detected Windows host with PowerShell; running native PowerShell scanner")
+            result = self._scan_via_remote_powershell(mode, paths)
+            self.close()
+            return result
+
+        # 2. Check for remote python3 or python on Linux
         py_cmd = None
         for cand in ['python3', 'python']:
             code, _, _ = self.exec_command(f"{cand} --version")
@@ -130,13 +140,167 @@ class RemoteVMClient:
                 break
 
         if py_cmd:
+            self.log(f"[{self.config.get('name')}] Detected Linux host with {py_cmd}; running remote Python scanner")
             result = self._scan_via_remote_python(py_cmd, mode, paths)
         else:
-            self.log(f"[{self.config.get('name')}] Python not detected on remote host; using SFTP mode")
+            self.log(f"[{self.config.get('name')}] Running in SFTP compatibility mode")
             result = self._scan_via_sftp(mode, paths)
 
         self.close()
         return result
+
+    def _scan_via_remote_powershell(self, mode: str, paths: List[str]) -> Dict[str, Any]:
+        """Execute self-contained native PowerShell scanning payload via SSH stdin."""
+        paths_json = json.dumps(paths)
+
+        ps_script = f'''
+$mode = "{mode}"
+$paths = ConvertFrom-Json '{paths_json}'
+
+$CATEGORIES = [ordered]@{{
+    'Result Directories'   = @('result*', 'res*')
+    'Replay Logs'          = @('output.txt', 'output.bak', 'output', 'output.log')
+    'Driver Logs'          = @('mdrv*.log', 'mdrv_cmd.txt', 'mdrv*', 'logfile.log', 'logfile')
+    'Compiled C Artifacts' = @('pre_cci.c', 'combined_*.c', '*.ci')
+    'Compiler Metadata'    = @('CompilerLogMetadata.xml', 'CompilerLogMetadata')
+    'Transaction DB'       = @('TransactionsData.db', 'TransactionsData')
+    'Replay Summary Reports' = @('ReplaySummaryReport.xml', 'ReplaySummaryReport')
+    'UI & Editor Cache'    = @('Bookmarks.xml', 'Bookmarks', 'Breakpoints.xml', 'Breakpoints', 'UserTasks.xml', 'UserTasks', 'OutputColoringDatabase.json', 'options')
+    'LRE / ALM Metadata'   = @('ScriptUploadMetadata.xml', 'ScriptUploadMetadata')
+    'Scratch Index & Pickles' = @('*.pickle', '*.idx')
+}}
+
+$PROTECTED_EXTS = @('.usr', '.prm', '.dat', '.cfg', '.usp', '.h', '.bak', '.dat.idx')
+$PROTECTED_BASENAMES = @('custom_body_variables')
+
+function Test-IsProtected($base) {{
+    if ($base -eq 'output.bak') {{ return $false }}
+    if ($PROTECTED_BASENAMES -contains $base.ToLower()) {{ return $true }}
+    $ext = [System.IO.Path]::GetExtension($base).ToLower()
+    if ($PROTECTED_EXTS -contains $ext) {{ return $true }}
+    if ($base.ToLower().EndsWith('.dat.idx')) {{ return $true }}
+    if ($ext -eq '.c') {{
+        if ($base.ToLower() -eq 'pre_cci.c' -or $base.ToLower().StartsWith('combined_')) {{ return $false }}
+        return $true
+    }}
+    return $false
+}}
+
+function Get-JunkCategory($base) {{
+    if (Test-IsProtected $base) {{ return $null }}
+    foreach ($cat in $CATEGORIES.Keys) {{
+        if ($cat -eq 'Result Directories') {{ continue }}
+        foreach ($pat in $CATEGORIES[$cat]) {{
+            if ($base -like $pat) {{
+                if ($pat -eq '*.idx' -and $base.ToLower().EndsWith('.dat.idx')) {{ continue }}
+                return $cat
+            }
+        }}
+    }}
+    return $null
+}}
+
+function Test-IsJunkDir($base) {{
+    foreach ($pat in $CATEGORIES['Result Directories']) {{
+        if ($base -like $pat) {{ return $true }}
+    }}
+    return $false
+}}
+
+$outScripts = @()
+foreach ($root in $paths) {{
+    if (-not (Test-Path $root)) {{ continue }}
+    $allDirs = @()
+    if ((Get-ChildItem -Path $root -Filter '*.usr' -File -ErrorAction SilentlyContinue).Count -gt 0) {{
+        $allDirs += (Get-Item $root).FullName
+    }}
+    Get-ChildItem -Path $root -Directory -Recurse -ErrorAction SilentlyContinue | ForEach-Object {{
+        if (-not (Test-IsJunkDir $_.Name)) {{
+            if ((Get-ChildItem -Path $_.FullName -Filter '*.usr' -File -ErrorAction SilentlyContinue).Count -gt 0) {{
+                $allDirs += $_.FullName
+            }
+        }}
+    }}
+    $uniqueDirs = $allDirs | Select-Object -Unique
+    foreach ($sDir in $uniqueDirs) {{
+        $usrFiles = Get-ChildItem -Path $sDir -Filter '*.usr' -File -ErrorAction SilentlyContinue
+        $sName = if ($usrFiles.Count -gt 0) {{ $usrFiles[0].BaseName }} else {{ [System.IO.Path]::GetFileName($sDir) }}
+        $catMap = [ordered]@{{}}
+        foreach ($k in $CATEGORIES.Keys) {{ $catMap[$k] = @() }}
+        $entries = Get-ChildItem -Path $sDir -Force -ErrorAction SilentlyContinue
+        foreach ($e in $entries) {{
+            if ($e.PSIsContainer) {{
+                if (Test-IsJunkDir $e.Name) {{
+                    $sz = 0; $cnt = 0
+                    Get-ChildItem -Path $e.FullName -File -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {{ $sz += $_.Length; $cnt++ }}
+                    $catMap['Result Directories'] += @{{ path = $e.FullName; name = $e.Name; size = $sz; is_dir = $true; file_count = $cnt }}
+                }}
+            }} else {{
+                $cat = Get-JunkCategory $e.Name
+                if ($cat) {{
+                    $catMap[$cat] += @{{ path = $e.FullName; name = $e.Name; size = $e.Length; is_dir = $false }}
+                }}
+            }}
+        }}
+
+        $cleanInfo = @()
+        if ($mode -eq 'clean') {{
+            foreach ($cat in $catMap.Keys) {{
+                $items = $catMap[$cat]
+                if ($items.Count -eq 0) {{ continue }}
+                $clCnt = 0; $failCnt = 0; $recSz = 0; $errs = @()
+                foreach ($item in $items) {{
+                    $p = $item.path
+                    $s = [int64]$item.size
+                    try {{
+                        if ($item.is_dir) {{
+                            $hasUsr = (Get-ChildItem -Path $p -Filter '*.usr' -File -Recurse -Force -ErrorAction SilentlyContinue).Count -gt 0
+                            if ($hasUsr) {{
+                                $failCnt++; $errs += "Safety: contains .usr"; continue
+                            }}
+                            Remove-Item -Path $p -Recurse -Force -ErrorAction Stop
+                            $clCnt++; $recSz += $s
+                        }} else {{
+                            if (Test-IsProtected ([System.IO.Path]::GetFileName($p))) {{
+                                $failCnt++; $errs += "Protected file"; continue
+                            }}
+                            Remove-Item -Path $p -Force -ErrorAction Stop
+                            $clCnt++; $recSz += $s
+                        }}
+                    }} catch {{
+                        $failCnt++; $errs += $_.Exception.Message
+                    }}
+                }}
+                $cleanInfo += @{{ category = $cat; cleaned_count = $clCnt; failed_count = $failCnt; reclaimed_size = $recSz; errors = $errs }}
+            }}
+        }}
+
+        $outScripts += @{{ script_name = $sName; script_path = $sDir; categories = $catMap; clean_info = $cleanInfo }}
+    }}
+}}
+
+$payload = @{{ scripts = $outScripts }} | ConvertTo-Json -Depth 6 -Compress
+Write-Output ('###JSON_START###' + $payload + '###JSON_END###')
+'''
+
+        try:
+            cmd = 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "& { [Console]::In.ReadToEnd() | Invoke-Expression }"'
+            stdin, stdout, stderr = self.client.exec_command(cmd, timeout=300)
+            stdin.write(ps_script)
+            stdin.flush()
+            stdin.channel.shutdown_write()
+
+            out = stdout.read().decode('utf-8', errors='replace')
+            err = stderr.read().decode('utf-8', errors='replace')
+
+            if "###JSON_START###" in out and "###JSON_END###" in out:
+                part = out.split("###JSON_START###")[1].split("###JSON_END###")[0]
+                return json.loads(part)
+            else:
+                err_msg = err.strip() or out.strip() or "Empty response"
+                return {'error': f"PowerShell execution failed: {err_msg}", 'scripts': []}
+        except Exception as e:
+            return {'error': f"PowerShell execution exception: {str(e)}", 'scripts': []}
 
     def _scan_via_remote_python(self, py_cmd: str, mode: str, paths: List[str]) -> Dict[str, Any]:
         """Run remote python payload via SSH to achieve maximum speed."""
