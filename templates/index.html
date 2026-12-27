@@ -59,6 +59,9 @@
           Reports & History
           <span id="reportsBadge" class="w-2 h-2 rounded-full bg-indigo-400 hidden"></span>
         </button>
+        <button onclick="switchTab('settings')" id="tabBtn-settings" class="px-3.5 py-1.5 rounded-lg text-sm font-medium transition text-slate-400 hover:text-white flex items-center gap-1.5">
+          Schedule & Email Alerts
+        </button>
       </nav>
     </div>
   </header>
@@ -259,7 +262,196 @@
       </div>
     </div>
 
-  </main>
+    <!-- ================= TAB 4: SCHEDULE & EMAIL ALERTS ================= -->
+    <div id="tab-settings" class="hidden space-y-6">
+      
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-xl font-bold tracking-tight text-white">Daily Automation & Email Notifications</h2>
+          <p class="text-xs text-slate-400">Configure daily automated runs at 6:00 AM and set up email triggers with attached HTML reports.</p>
+        </div>
+        <button onclick="saveSettingsForm()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-lg shadow-indigo-600/20 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+          Save All Settings
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <!-- Daily Schedule Card -->
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5 flex flex-col justify-between">
+          <div class="space-y-5">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                </div>
+                <div>
+                  <h3 class="font-bold text-sm text-slate-100">Daily Automated Schedule</h3>
+                  <p class="text-xs text-slate-400">Automate script check and cleanup without manual intervention</p>
+                </div>
+              </div>
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="schedEnabled" class="sr-only peer" checked onchange="updateScheduleBadge()">
+                <div class="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+              </label>
+            </div>
+
+            <!-- Schedule Status Banner -->
+            <div id="schedStatusBanner" class="bg-indigo-950/40 border border-indigo-800/60 rounded-xl p-3.5 flex items-center justify-between">
+              <div>
+                <div class="text-xs text-indigo-300 font-semibold flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                  <span id="schedStatusText">Schedule Active &bull; Daily at 06:00 AM</span>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-0.5">Next Run: <span id="schedNextRun" class="font-mono text-slate-200">Calculating...</span></div>
+                <div class="text-[11px] text-slate-400">Last Run: <span id="schedLastRun" class="font-mono text-slate-200">Never</span></div>
+              </div>
+              <button onclick="triggerScheduleNow()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition">
+                Run Now (Test)
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Execution Time (Daily) *</label>
+                <input type="time" id="schedTime" value="06:00" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 font-mono text-sm focus:outline-none focus:border-indigo-500">
+                <p class="text-[11px] text-slate-500 mt-1">Default is 06:00 AM daily</p>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Scheduled Task Mode *</label>
+                <select id="schedMode" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 text-xs focus:outline-none focus:border-indigo-500">
+                  <option value="clean">Clean & Purge Mode (Recommended)</option>
+                  <option value="scan">Redundant Files Check (Audit Only)</option>
+                </select>
+                <p class="text-[11px] text-slate-500 mt-1">Safely cleans all redundant items</p>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Target Virtual Machines</label>
+              <select id="schedTargetScope" onchange="toggleScopeSelector()" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 text-xs focus:outline-none focus:border-indigo-500">
+                <option value="all">All Configured Machines in Inventory</option>
+                <option value="custom">Specific Selected Machines Only</option>
+              </select>
+            </div>
+
+            <!-- Custom Machine Checkbox Picker (hidden by default) -->
+            <div id="schedCustomMachinesBox" class="hidden space-y-1.5 max-h-36 overflow-y-auto border border-slate-800 rounded-xl p-3 bg-slate-900/40 text-xs">
+              <div class="text-slate-400">Loading machine options...</div>
+            </div>
+          </div>
+
+          <!-- Windows Task Scheduler Tip Box -->
+          <div class="pt-4 border-t border-slate-800/80 text-xs text-slate-400 space-y-1">
+            <div class="font-semibold text-slate-300 flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              Headless / Windows Task Scheduler Support:
+            </div>
+            <p class="leading-relaxed">
+              To run headless even when the browser or server is closed, you can register <code class="text-indigo-300 bg-slate-900 px-1 py-0.5 rounded font-mono">run-daily-task.bat</code> in Windows Task Scheduler (set to trigger daily at 6:00 AM).
+            </p>
+          </div>
+        </div>
+
+        <!-- Automated Email Notifications Card -->
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+              </div>
+              <div>
+                <h3 class="font-bold text-sm text-slate-100">Automated Email Alerts</h3>
+                <p class="text-xs text-slate-400">Trigger email summary reports after file check and cleanup</p>
+              </div>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="emailEnabled" class="sr-only peer" checked>
+              <div class="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+            </label>
+          </div>
+
+          <!-- Trigger and Attachment Preferences -->
+          <div class="grid grid-cols-2 gap-3 text-xs bg-slate-900/50 p-3 rounded-xl border border-slate-800">
+            <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+              <input type="checkbox" id="emailSendScheduled" checked class="w-3.5 h-3.5 rounded border-slate-700 text-indigo-600 bg-slate-950">
+              Trigger on Daily 6 AM Run
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+              <input type="checkbox" id="emailSendManual" class="w-3.5 h-3.5 rounded border-slate-700 text-indigo-600 bg-slate-950">
+              Trigger on Manual UI Run
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+              <input type="checkbox" id="emailAttachHtml" checked class="w-3.5 h-3.5 rounded border-slate-700 text-indigo-600 bg-slate-950">
+              Attach HTML Tabular Report
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+              <input type="checkbox" id="emailAttachLog" class="w-3.5 h-3.5 rounded border-slate-700 text-indigo-600 bg-slate-950">
+              Attach Execution Log File
+            </label>
+          </div>
+
+          <!-- SMTP Server Settings Form -->
+          <div class="space-y-3 text-xs">
+            <div class="grid grid-cols-3 gap-3">
+              <div class="col-span-2">
+                <label class="block font-semibold text-slate-300 mb-1">SMTP Server Host *</label>
+                <input type="text" id="emailHost" placeholder="e.g. smtp.office365.com or mailrelay.internal" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500 font-mono">
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-300 mb-1">SMTP Port *</label>
+                <input type="number" id="emailPort" value="587" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500 font-mono">
+              </div>
+            </div>
+
+            <div class="flex items-center gap-4 py-1">
+              <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                <input type="checkbox" id="emailTls" checked class="w-3.5 h-3.5 rounded border-slate-700 text-indigo-600 bg-slate-950">
+                Use STARTTLS (Port 587)
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                <input type="checkbox" id="emailSsl" class="w-3.5 h-3.5 rounded border-slate-700 text-indigo-600 bg-slate-950">
+                Use SSL / SMTPS (Port 465)
+              </label>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block font-semibold text-slate-300 mb-1">SMTP Username (Optional for Relays)</label>
+                <input type="text" id="emailUser" placeholder="Optional" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500 font-mono">
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-300 mb-1">SMTP Password</label>
+                <input type="password" id="emailPass" placeholder="Optional" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500">
+              </div>
+            </div>
+
+            <div>
+              <label class="block font-semibold text-slate-300 mb-1">Sender Email Address (From) *</label>
+              <input type="email" id="emailFrom" placeholder="vushed-alerts@company.com" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500 font-mono">
+            </div>
+
+            <div>
+              <label class="block font-semibold text-slate-300 mb-1">Recipient Email Addresses (To, comma-separated) *</label>
+              <input type="text" id="emailTo" placeholder="perf-team@company.com, leads@company.com" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500 font-mono">
+            </div>
+          </div>
+
+          <!-- Test Email Action Button -->
+          <div class="pt-3 border-t border-slate-800 flex items-center justify-between">
+            <button onclick="sendTestEmail()" id="btnTestEmail" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-indigo-400 rounded-lg text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+              Send Test Email
+            </button>
+            <span id="testEmailMsg" class="text-xs text-slate-400"></span>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
 
   <!-- Machine Add/Edit Modal -->
   <div id="machineModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
@@ -338,10 +530,11 @@
     document.addEventListener('DOMContentLoaded', () => {
       fetchMachines();
       fetchReports();
+      fetchSettings();
     });
 
     function switchTab(tab) {
-      ['ops', 'inventory', 'reports'].forEach(t => {
+      ['ops', 'inventory', 'reports', 'settings'].forEach(t => {
         document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
         const btn = document.getElementById(`tabBtn-${t}`);
         if (t === tab) {
@@ -661,6 +854,190 @@
 
     function clearLogWindow() {
       document.getElementById('terminalLog').textContent = "";
+    }
+
+    async function fetchSettings() {
+      try {
+        const res = await fetch('/api/settings');
+        const data = await res.json();
+        const sched = data.schedule || {};
+        const email = data.email || {};
+
+        document.getElementById('schedEnabled').checked = sched.enabled !== false;
+        document.getElementById('schedTime').value = sched.time || "06:00";
+        document.getElementById('schedMode').value = sched.mode || "clean";
+        document.getElementById('schedTargetScope').value = sched.target_machines || "all";
+        document.getElementById('schedLastRun').textContent = sched.last_run || "Never";
+        document.getElementById('schedNextRun').textContent = sched.next_run || "Calculating...";
+
+        document.getElementById('emailEnabled').checked = email.enabled === true;
+        document.getElementById('emailSendScheduled').checked = email.send_on_scheduled !== false;
+        document.getElementById('emailSendManual').checked = email.send_on_manual === true;
+        document.getElementById('emailAttachHtml').checked = email.attach_html_report !== false;
+        document.getElementById('emailAttachLog').checked = email.attach_log_file === true;
+
+        document.getElementById('emailHost').value = email.smtp_host || "";
+        document.getElementById('emailPort').value = email.smtp_port || 587;
+        document.getElementById('emailTls').checked = email.use_tls !== false;
+        document.getElementById('emailSsl').checked = email.use_ssl === true;
+        document.getElementById('emailUser').value = email.username || "";
+        document.getElementById('emailPass').value = email.password || "";
+        document.getElementById('emailFrom').value = email.from_address || "";
+        document.getElementById('emailTo').value = (email.to_addresses || []).join(', ');
+
+        updateScheduleBadge();
+        toggleScopeSelector();
+      } catch (err) {
+        console.error("Failed to load settings:", err);
+      }
+    }
+
+    function updateScheduleBadge() {
+      const enabled = document.getElementById('schedEnabled').checked;
+      const t = document.getElementById('schedTime').value || "06:00";
+      const banner = document.getElementById('schedStatusBanner');
+      const text = document.getElementById('schedStatusText');
+
+      if (enabled) {
+        banner.className = "bg-indigo-950/40 border border-indigo-800/60 rounded-xl p-3.5 flex items-center justify-between";
+        text.textContent = `Schedule Active • Daily at ${t}`;
+      } else {
+        banner.className = "bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between opacity-60";
+        text.textContent = "Schedule Paused (Disabled)";
+      }
+    }
+
+    function toggleScopeSelector() {
+      const scope = document.getElementById('schedTargetScope').value;
+      const box = document.getElementById('schedCustomMachinesBox');
+      box.classList.toggle('hidden', scope !== 'custom');
+      if (scope === 'custom') {
+        renderScopeMachinePicker();
+      }
+    }
+
+    function renderScopeMachinePicker() {
+      const box = document.getElementById('schedCustomMachinesBox');
+      if (!machines.length) {
+        box.innerHTML = `<div class="text-slate-500">No machines in inventory.</div>`;
+        return;
+      }
+      box.innerHTML = machines.map(m => `
+        <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+          <input type="checkbox" name="schedCustomVm" value="${m.id}" checked class="w-3.5 h-3.5 rounded border-slate-700 text-indigo-600 bg-slate-950">
+          <span>${m.name} <span class="text-slate-500 font-mono">(${m.host})</span></span>
+        </label>
+      `).join('');
+    }
+
+    async function saveSettingsForm() {
+      const customVms = Array.from(document.querySelectorAll('input[name="schedCustomVm"]:checked')).map(cb => cb.value);
+      const toAddresses = document.getElementById('emailTo').value.split(',').map(s => s.trim()).filter(Boolean);
+
+      const payload = {
+        schedule: {
+          enabled: document.getElementById('schedEnabled').checked,
+          time: document.getElementById('schedTime').value || "06:00",
+          mode: document.getElementById('schedMode').value,
+          target_machines: document.getElementById('schedTargetScope').value,
+          selected_machine_ids: customVms
+        },
+        email: {
+          enabled: document.getElementById('emailEnabled').checked,
+          send_on_scheduled: document.getElementById('emailSendScheduled').checked,
+          send_on_manual: document.getElementById('emailSendManual').checked,
+          attach_html_report: document.getElementById('emailAttachHtml').checked,
+          attach_log_file: document.getElementById('emailAttachLog').checked,
+          smtp_host: document.getElementById('emailHost').value.trim(),
+          smtp_port: parseInt(document.getElementById('emailPort').value || "587"),
+          use_tls: document.getElementById('emailTls').checked,
+          use_ssl: document.getElementById('emailSsl').checked,
+          username: document.getElementById('emailUser').value.trim(),
+          password: document.getElementById('emailPass').value,
+          from_address: document.getElementById('emailFrom').value.trim(),
+          to_addresses: toAddresses
+        }
+      };
+
+      try {
+        const res = await fetch('/api/settings', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          alert("Schedule & Email notification settings saved successfully!");
+          fetchSettings();
+        } else {
+          alert("Failed to save settings.");
+        }
+      } catch (e) {
+        alert("Error saving settings: " + e);
+      }
+    }
+
+    async function sendTestEmail() {
+      const btn = document.getElementById('btnTestEmail');
+      const msg = document.getElementById('testEmailMsg');
+      btn.disabled = true;
+      msg.textContent = "Connecting to SMTP server...";
+      msg.className = "text-xs text-indigo-400 animate-pulse";
+
+      const toAddresses = document.getElementById('emailTo').value.split(',').map(s => s.trim()).filter(Boolean);
+      const testRecipient = toAddresses[0] || document.getElementById('emailFrom').value;
+
+      const payload = {
+        test_recipient: testRecipient,
+        email: {
+          smtp_host: document.getElementById('emailHost').value.trim(),
+          smtp_port: parseInt(document.getElementById('emailPort').value || "587"),
+          use_tls: document.getElementById('emailTls').checked,
+          use_ssl: document.getElementById('emailSsl').checked,
+          username: document.getElementById('emailUser').value.trim(),
+          password: document.getElementById('emailPass').value,
+          from_address: document.getElementById('emailFrom').value.trim()
+        }
+      };
+
+      try {
+        const res = await fetch('/api/settings/test-email', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        btn.disabled = false;
+        if (data.success) {
+          msg.textContent = "Test email delivered successfully!";
+          msg.className = "text-xs text-emerald-400 font-semibold";
+        } else {
+          msg.textContent = data.message || "Failed to deliver test email.";
+          msg.className = "text-xs text-rose-400 font-semibold";
+        }
+      } catch (err) {
+        btn.disabled = false;
+        msg.textContent = "Connection error: " + err;
+        msg.className = "text-xs text-rose-400 font-semibold";
+      }
+    }
+
+    async function triggerScheduleNow() {
+      if (!confirm("Trigger the scheduled daily cleanup task now as a test?")) return;
+      try {
+        const res = await fetch('/api/schedule/run-now', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          alert("Scheduled task initiated (ID: " + data.task_id + "). Switch to 'Run Operations' or 'Reports' to view progress.");
+          currentTaskId = data.task_id;
+          switchTab('ops');
+          document.getElementById('executionPanel').classList.remove('hidden');
+          pollTaskProgress();
+        } else {
+          alert("Failed to trigger: " + data.error);
+        }
+      } catch (e) {
+        alert("Error triggering job: " + e);
+      }
     }
   </script>
 </body>

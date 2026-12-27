@@ -1,0 +1,28 @@
+{
+  "schedule": {
+    "enabled": true,
+    "time": "06:00",
+    "mode": "clean",
+    "target_machines": "all",
+    "selected_machine_ids": [],
+    "last_run": "2026-12-28 01:36:33",
+    "next_run": "2026-12-28 06:00:00"
+  },
+  "email": {
+    "enabled": false,
+    "smtp_host": "smtp.office365.com",
+    "smtp_port": 587,
+    "use_tls": true,
+    "use_ssl": false,
+    "username": "",
+    "password": "",
+    "from_address": "vushed-alerts@company.com",
+    "to_addresses": [
+      "performance-testing-team@company.com"
+    ],
+    "send_on_scheduled": true,
+    "send_on_manual": false,
+    "attach_html_report": true,
+    "attach_log_file": false
+  }
+}

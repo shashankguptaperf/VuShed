@@ -1,7 +1,7 @@
 """
 VuShed - Multi-VM LoadRunner Script Cleanup & Redundant Files Manager
 Flask Application providing Web UI, REST API, Background Task Execution,
-and Reporting.
+Daily 6:00 AM Automation Scheduler, and Email Alerts.
 """
 
 import os
@@ -9,6 +9,7 @@ import sys
 import json
 import uuid
 import time
+import socket
 import threading
 from datetime import datetime
 from flask import Flask, request, jsonify, render_template, send_from_directory, abort
@@ -16,12 +17,15 @@ from flask import Flask, request, jsonify, render_template, send_from_directory,
 from engine.scanner import LocalScriptScanner, human_size, CATEGORIES
 from engine.ssh_client import RemoteVMClient
 from engine.reporter import ExecutionReporter
+from engine.notifier import EmailNotifier
+from engine.scheduler import VuShedScheduler
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_DIR = os.path.join(BASE_DIR, 'config')
 REPORTS_DIR = os.path.join(BASE_DIR, 'reports')
 LOGS_DIR = os.path.join(BASE_DIR, 'logs')
 MACHINES_FILE = os.path.join(CONFIG_DIR, 'machines.json')
+SETTINGS_FILE = os.path.join(CONFIG_DIR, 'settings.json')
 
 os.makedirs(CONFIG_DIR, exist_ok=True)
 os.makedirs(REPORTS_DIR, exist_ok=True)
@@ -48,6 +52,53 @@ def save_machines(machines):
         json.dump(machines, f, indent=2)
 
 
+def load_settings():
+    default_settings = {
+        "schedule": {
+            "enabled": True,
+            "time": "06:00",
+            "mode": "clean",
+            "target_machines": "all",
+            "selected_machine_ids": [],
+            "last_run": None,
+            "next_run": None
+        },
+        "email": {
+            "enabled": False,
+            "smtp_host": "smtp.office365.com",
+            "smtp_port": 587,
+            "use_tls": True,
+            "use_ssl": False,
+            "username": "",
+            "password": "",
+            "from_address": "vushed-alerts@company.com",
+            "to_addresses": ["performance-testing-team@company.com"],
+            "send_on_scheduled": True,
+            "send_on_manual": False,
+            "attach_html_report": True,
+            "attach_log_file": False
+        }
+    }
+    if not os.path.exists(SETTINGS_FILE):
+        return default_settings
+    try:
+        with open(SETTINGS_FILE, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+            # Ensure keys exist
+            if 'schedule' not in data:
+                data['schedule'] = default_settings['schedule']
+            if 'email' not in data:
+                data['email'] = default_settings['email']
+            return data
+    except Exception:
+        return default_settings
+
+
+def save_settings(settings):
+    with open(SETTINGS_FILE, 'w', encoding='utf-8') as f:
+        json.dump(settings, f, indent=2)
+
+
 @app.route('/')
 def index():
     return render_template('index.html')
@@ -56,7 +107,6 @@ def index():
 @app.route('/api/machines', methods=['GET'])
 def get_machines():
     machines = load_machines()
-    # Mask passwords when returning list
     safe_machines = []
     for m in machines:
         cp = dict(m)
@@ -77,7 +127,6 @@ def add_or_update_machine():
 
     existing_idx = next((i for i, m in enumerate(machines) if m.get('id') == m_id), None)
 
-    # Handle password preservation if not changed
     password = data.get('password', '')
     if password == "••••••••" and existing_idx is not None:
         password = machines[existing_idx].get('password', '')
@@ -122,7 +171,6 @@ def test_machine_connection():
     m_id = data.get('id')
     conn_type = data.get('connection_type', 'ssh')
 
-    # Retrieve real password if masked
     password = data.get('password', '')
     if password == "••••••••" and m_id:
         machines = load_machines()
@@ -145,8 +193,83 @@ def test_machine_connection():
     return jsonify(res)
 
 
-def run_task_worker(task_id, mode, machine_ids):
+@app.route('/api/settings', methods=['GET'])
+def get_settings():
+    cfg = load_settings()
+    # Mask email password
+    safe_cfg = json.loads(json.dumps(cfg))
+    if safe_cfg.get('email', {}).get('password'):
+        safe_cfg['email']['password'] = "••••••••"
+    return jsonify(safe_cfg)
+
+
+@app.route('/api/settings', methods=['POST'])
+def update_settings():
+    data = request.json or {}
+    current = load_settings()
+
+    # Preserve password if unchanged
+    incoming_pwd = data.get('email', {}).get('password', '')
+    if incoming_pwd == "••••••••":
+        data['email']['password'] = current.get('email', {}).get('password', '')
+
+    save_settings(data)
+    return jsonify({'success': True})
+
+
+@app.route('/api/settings/test-email', methods=['POST'])
+def test_email_endpoint():
+    data = request.json or {}
+    cfg = data.get('email', {})
+
+    # Use saved password if masked
+    if cfg.get('password') == "••••••••":
+        saved = load_settings()
+        cfg['password'] = saved.get('email', {}).get('password', '')
+
+    recipient = data.get('test_recipient')
+    notifier = EmailNotifier(cfg)
+    ok, msg = notifier.test_connection(recipient)
+    return jsonify({'success': ok, 'message': msg})
+
+
+@app.route('/api/schedule/run-now', methods=['POST'])
+def trigger_schedule_now():
+    if not scheduler:
+        return jsonify({'success': False, 'error': 'Scheduler not initialized'}), 500
+    task_id = scheduler.trigger_scheduled_job(is_manual_trigger=True)
+    return jsonify({'success': True, 'task_id': task_id})
+
+
+@app.route('/api/schedule/status', methods=['GET'])
+def get_schedule_status():
+    cfg = load_settings()
+    sched = cfg.get('schedule', {})
+    next_run = scheduler.calculate_next_run(sched.get('time', '06:00')) if scheduler else None
+    return jsonify({
+        'enabled': sched.get('enabled', True),
+        'time': sched.get('time', '06:00'),
+        'mode': sched.get('mode', 'clean'),
+        'last_run': sched.get('last_run'),
+        'next_run': next_run or sched.get('next_run')
+    })
+
+
+def run_task_worker(task_id, mode, machine_ids, on_complete_callback=None):
     """Worker thread that executes redundant files check or clean across selected machines."""
+    if task_id not in TASKS:
+        TASKS[task_id] = {
+            'id': task_id,
+            'mode': mode,
+            'status': 'queued',
+            'progress': 0,
+            'current_machine': 'Initializing...',
+            'started_at': datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            'report_file': None,
+            'log_file': None,
+            'log_entries': []
+        }
+
     task = TASKS[task_id]
     reporter = ExecutionReporter(task_id, mode, BASE_DIR)
     all_machines = load_machines()
@@ -182,7 +305,6 @@ def run_task_worker(task_id, mode, machine_ids):
 
         try:
             if conn_type == 'local' or machine.get('host') in ('localhost', '127.0.0.1'):
-                # Local scanning
                 scanner = LocalScriptScanner(logger_func=reporter.append_log)
                 all_script_dirs = []
                 for p in paths:
@@ -253,7 +375,6 @@ def run_task_worker(task_id, mode, machine_ids):
                                         status_type="danger"
                                     )
                         else:
-                            # Scan only mode
                             for cat, items in categories.items():
                                 if not items:
                                     continue
@@ -274,7 +395,6 @@ def run_task_worker(task_id, mode, machine_ids):
                                 )
 
             else:
-                # Remote SSH scanning
                 reporter.append_log(f"Connecting to remote VM {machine.get('host')}:{machine.get('port', 22)} as {machine.get('username')}...")
                 remote_client = RemoteVMClient(machine, logger_func=reporter.append_log)
                 remote_res = remote_client.run_remote_scan_clean(mode, paths)
@@ -394,11 +514,37 @@ def run_task_worker(task_id, mode, machine_ids):
     task['completed_at'] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     task['log_entries'] = reporter.log_entries
 
+    # Run callback if scheduled run
+    if on_complete_callback:
+        try:
+            on_complete_callback(task, reporter)
+        except Exception as ex:
+            reporter.append_log(f"Post-completion callback error: {ex}")
+    else:
+        # Check if manual runs should trigger email
+        cfg = load_settings()
+        email_cfg = cfg.get('email', {})
+        if email_cfg.get('enabled', False) and email_cfg.get('send_on_manual', False):
+            try:
+                notifier = EmailNotifier(email_cfg, logger_func=reporter.append_log)
+                summary_stats = {
+                    'distinct_machines': len(set(r['machine'] for r in reporter.rows)) if reporter.rows else 0,
+                    'distinct_scripts': len(set((r['machine'], r['folder_path']) for r in reporter.rows)) if reporter.rows else 0,
+                    'total_size': sum(r.get('raw_size', 0) for r in reporter.rows),
+                    'total_items': sum(r.get('raw_count', 0) for r in reporter.rows),
+                    'duration_sec': round(time.time() - reporter.start_time, 2)
+                }
+                html_path = reporter.html_path if email_cfg.get('attach_html_report', True) else None
+                log_path = reporter.log_path if email_cfg.get('attach_log_file', False) else None
+                notifier.send_task_report_email(task_id, mode, summary_stats, reporter.rows, html_path, log_path)
+            except Exception as ex:
+                reporter.append_log(f"Manual email alert error: {ex}")
+
 
 @app.route('/api/execute', methods=['POST'])
 def execute_task():
     data = request.json or {}
-    mode = data.get('mode', 'scan')  # 'scan' or 'clean'
+    mode = data.get('mode', 'scan')
     machine_ids = data.get('machine_ids', [])
 
     task_id = f"task-{uuid.uuid4().hex[:8]}"
@@ -456,7 +602,38 @@ def serve_log(filename):
     return send_from_directory(LOGS_DIR, filename, mimetype='text/plain')
 
 
+# Initialize daily scheduler
+scheduler = VuShedScheduler(BASE_DIR, run_task_worker, logger_func=print)
+
+
+def execute_cli_scheduled_task():
+    """Headless CLI execution for Windows Task Scheduler or cron."""
+    print("=" * 60)
+    print("VuShed Headless Scheduled Task Execution")
+    print("=" * 60)
+    cfg = load_settings()
+    sched = cfg.get('schedule', {})
+    mode = sched.get('mode', 'clean')
+    m_ids = sched.get('selected_machine_ids', [])
+    task_id = scheduler.trigger_scheduled_job(is_manual_trigger=False)
+    print(f"Triggered task: {task_id} in {mode.upper()} mode")
+    # Wait for completion
+    while True:
+        time.sleep(2)
+        t = TASKS.get(task_id)
+        if t and t.get('status') in ('completed', 'failed'):
+            print(f"Task completed with status: {t.get('status')}")
+            print(f"Report: {t.get('report_file')}")
+            break
+
+
 if __name__ == '__main__':
+    if len(sys.argv) > 1 and sys.argv[1] in ('--run-scheduled', '--run-now', '-r'):
+        execute_cli_scheduled_task()
+        sys.exit(0)
+
+    scheduler.start()
+
     port = int(os.environ.get('PORT', 5050))
     print(f"Starting VuShed on http://127.0.0.1:{port}")
     app.run(host='0.0.0.0', port=port, debug=False)
