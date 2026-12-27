@@ -44,7 +44,13 @@ pause
 exit /b 1
 
 :launch_app
-echo Starting Web Server on http://127.0.0.1:5050 ...
+echo [*] Terminating any previous background instances on port 5050 ...
+for /f "tokens=5" %%a in ('netstat -a -n -o ^| findstr :5050 ^| findstr LISTENING') do (
+    taskkill /f /pid %%a >nul 2>&1
+)
+timeout /t 1 /nobreak >nul 2>&1
+
+echo [*] Starting Web Server on http://127.0.0.1:5050 ...
 echo.
 
 start "" http://127.0.0.1:5050
