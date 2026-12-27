@@ -524,21 +524,32 @@ def run_task_worker(task_id, mode, machine_ids, on_complete_callback=None):
         # Check if manual runs should trigger email
         cfg = load_settings()
         email_cfg = cfg.get('email', {})
-        if email_cfg.get('enabled', False) and email_cfg.get('send_on_manual', False):
-            try:
-                notifier = EmailNotifier(email_cfg, logger_func=reporter.append_log)
-                summary_stats = {
-                    'distinct_machines': len(set(r['machine'] for r in reporter.rows)) if reporter.rows else 0,
-                    'distinct_scripts': len(set((r['machine'], r['folder_path']) for r in reporter.rows)) if reporter.rows else 0,
-                    'total_size': sum(r.get('raw_size', 0) for r in reporter.rows),
-                    'total_items': sum(r.get('raw_count', 0) for r in reporter.rows),
-                    'duration_sec': round(time.time() - reporter.start_time, 2)
-                }
-                html_path = reporter.html_path if email_cfg.get('attach_html_report', True) else None
-                log_path = reporter.log_path if email_cfg.get('attach_log_file', False) else None
-                notifier.send_task_report_email(task_id, mode, summary_stats, reporter.rows, html_path, log_path)
-            except Exception as ex:
-                reporter.append_log(f"Manual email alert error: {ex}")
+        if email_cfg.get('enabled', False):
+            if email_cfg.get('send_on_manual', True):
+                to_list = ", ".join(email_cfg.get('to_addresses', []))
+                reporter.append_log(f"[Email] Sending task report email to {to_list}...")
+                try:
+                    notifier = EmailNotifier(email_cfg, logger_func=reporter.append_log)
+                    summary_stats = {
+                        'distinct_machines': len(set(r['machine'] for r in reporter.rows)) if reporter.rows else 0,
+                        'distinct_scripts': len(set((r['machine'], r['folder_path']) for r in reporter.rows)) if reporter.rows else 0,
+                        'total_size': sum(r.get('raw_size', 0) for r in reporter.rows),
+                        'total_items': sum(r.get('raw_count', 0) for r in reporter.rows),
+                        'duration_sec': round(time.time() - reporter.start_time, 2)
+                    }
+                    html_path = reporter.html_path if email_cfg.get('attach_html_report', True) else None
+                    log_path = reporter.log_path if email_cfg.get('attach_log_file', False) else None
+                    ok, msg = notifier.send_task_report_email(task_id, mode, summary_stats, reporter.rows, html_path, log_path)
+                    if ok:
+                        reporter.append_log(f"[Email] Successfully delivered report email: {msg}")
+                    else:
+                        reporter.append_log(f"[Email Note] {msg}")
+                except Exception as ex:
+                    reporter.append_log(f"[Email Error] Exception while sending alert: {ex}")
+            else:
+                reporter.append_log("[Email] Manual email trigger is disabled in Settings ('Trigger on Manual UI Run' is unchecked).")
+        else:
+            reporter.append_log("[Email] Email alerts are currently disabled. To receive report emails, switch 'Enable Email Alerts' to ON in the Schedule & Email Alerts tab.")
 
 
 @app.route('/api/execute', methods=['POST'])

@@ -380,7 +380,7 @@
               Trigger on Daily 6 AM Run
             </label>
             <label class="flex items-center gap-2 cursor-pointer text-slate-300">
-              <input type="checkbox" id="emailSendManual" class="w-3.5 h-3.5 rounded border-slate-700 text-indigo-600 bg-slate-950">
+              <input type="checkbox" id="emailSendManual" checked class="w-3.5 h-3.5 rounded border-slate-700 text-indigo-600 bg-slate-950">
               Trigger on Manual UI Run
             </label>
             <label class="flex items-center gap-2 cursor-pointer text-slate-300">
@@ -870,9 +870,9 @@
         document.getElementById('schedLastRun').textContent = sched.last_run || "Never";
         document.getElementById('schedNextRun').textContent = sched.next_run || "Calculating...";
 
-        document.getElementById('emailEnabled').checked = email.enabled === true;
+        document.getElementById('emailEnabled').checked = email.enabled !== false;
         document.getElementById('emailSendScheduled').checked = email.send_on_scheduled !== false;
-        document.getElementById('emailSendManual').checked = email.send_on_manual === true;
+        document.getElementById('emailSendManual').checked = email.send_on_manual !== false;
         document.getElementById('emailAttachHtml').checked = email.attach_html_report !== false;
         document.getElementById('emailAttachLog').checked = email.attach_log_file === true;
 
@@ -930,7 +930,7 @@
       `).join('');
     }
 
-    async function saveSettingsForm() {
+    async function saveSettingsForm(showAlert = true) {
       const customVms = Array.from(document.querySelectorAll('input[name="schedCustomVm"]:checked')).map(cb => cb.value);
       const toAddresses = document.getElementById('emailTo').value.split(',').map(s => s.trim()).filter(Boolean);
 
@@ -966,13 +966,13 @@
           body: JSON.stringify(payload)
         });
         if (res.ok) {
-          alert("Schedule & Email notification settings saved successfully!");
+          if (showAlert) alert("Schedule & Email notification settings saved successfully!");
           fetchSettings();
         } else {
-          alert("Failed to save settings.");
+          if (showAlert) alert("Failed to save settings.");
         }
       } catch (e) {
-        alert("Error saving settings: " + e);
+        if (showAlert) alert("Error saving settings: " + e);
       }
     }
 
@@ -1008,8 +1008,11 @@
         const data = await res.json();
         btn.disabled = false;
         if (data.success) {
-          msg.textContent = "Test email delivered successfully!";
+          msg.textContent = "Test email delivered successfully! Settings saved & active.";
           msg.className = "text-xs text-emerald-400 font-semibold";
+          document.getElementById('emailEnabled').checked = true;
+          document.getElementById('emailSendManual').checked = true;
+          saveSettingsForm(false);
         } else {
           msg.textContent = data.message || "Failed to deliver test email.";
           msg.className = "text-xs text-rose-400 font-semibold";
