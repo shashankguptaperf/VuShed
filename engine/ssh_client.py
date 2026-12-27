@@ -212,6 +212,8 @@ function Test-IsJunkDir($base) {
     return $false
 }
 
+$systemSkipDirs = @('$recycle.bin', 'system volume information', 'windows', 'perflogs', 'programdata', '.git', 'node_modules')
+
 $outScripts = @()
 foreach ($root in $paths) {
     if (-not (Test-Path $root)) { continue }
@@ -220,6 +222,8 @@ foreach ($root in $paths) {
         $allDirs += (Get-Item $root).FullName
     }
     Get-ChildItem -Path $root -Directory -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+        $dirNameLow = $_.Name.ToLower()
+        if ($systemSkipDirs -contains $dirNameLow -or $dirNameLow.StartsWith('$')) { return }
         if (-not (Test-IsJunkDir $_.Name)) {
             if ((Get-ChildItem -Path $_.FullName -Filter '*.usr' -File -ErrorAction SilentlyContinue).Count -gt 0) {
                 $allDirs += $_.FullName

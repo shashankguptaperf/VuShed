@@ -133,6 +133,12 @@ def is_junk_dir(dirname: str) -> bool:
     return False
 
 
+SYSTEM_SKIP_DIRS = {
+    '$recycle.bin', 'system volume information', 'windows', 'perflogs',
+    'programdata', 'node_modules', '.git', '.svn'
+}
+
+
 class LocalScriptScanner:
     """Scans and cleans LoadRunner scripts on the local filesystem."""
 
@@ -140,7 +146,7 @@ class LocalScriptScanner:
         self.log = logger_func or print
 
     def find_script_folders(self, root_path: str) -> List[str]:
-        """Find all folders containing at least one .usr file."""
+        """Find all folders containing at least one .usr file, safely ignoring OS system folders."""
         script_folders = []
         root = os.path.abspath(root_path)
         if not os.path.exists(root):
@@ -148,8 +154,11 @@ class LocalScriptScanner:
             return []
 
         for dirpath, dirnames, filenames in os.walk(root):
-            # Prune result directories so we don't treat them as script roots
-            dirnames[:] = [d for d in dirnames if not is_junk_dir(d)]
+            # Prune result directories and Windows OS system folders
+            dirnames[:] = [
+                d for d in dirnames
+                if not is_junk_dir(d) and d.lower() not in SYSTEM_SKIP_DIRS and not d.startswith('$')
+            ]
             for f in filenames:
                 if f.lower().endswith('.usr'):
                     script_folders.append(dirpath)
